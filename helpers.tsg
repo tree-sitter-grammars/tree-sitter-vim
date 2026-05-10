@@ -1,0 +1,5 @@
+// Shared helper functions for Vim grammar
+
+macro commaSep1(item: rule_t) rule_t { seq(item, repeat(seq(",", item))) }
+macro commaSep(item: rule_t) rule_t { optional(commaSep1(item)) }
+macro sep1(item: rule_t, separator: rule_t) rule_t { seq(item, repeat(seq(separator, item))) }
