@@ -80,20 +80,6 @@ let ENCODING = [
     "default",
 ]
 
-// map command names
-let MAP_COMMANDS = [
-    "map", "nmap", "vmap", "xmap", "smap", "omap", "imap", "lmap", "cmap", "tmap",
-    "noremap", "vnoremap", "nnoremap", "xnoremap", "snoremap", "onoremap",
-    "inoremap", "lnoremap", "cnoremap", "tnoremap",
-]
-
-// External keyword refs for map commands
-let MAP_KEYWORD_EXTERNALS = [
-    _map, _nmap, _vmap, _xmap, _smap, _omap, _imap, _lmap, _cmap, _tmap,
-    _noremap, _vnoremap, _nnoremap, _xnoremap, _snoremap, _onoremap,
-    _inoremap, _lnoremap, _cnoremap, _tnoremap,
-]
-
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -664,17 +650,15 @@ rule register_statement { register }
 
 rule map_statement {
     seq(
-        field(cmd, choice(
-            alias(_map, "map"), alias(_nmap, "nmap"), alias(_vmap, "vmap"),
-            alias(_xmap, "xmap"), alias(_smap, "smap"), alias(_omap, "omap"),
-            alias(_imap, "imap"), alias(_lmap, "lmap"), alias(_cmap, "cmap"),
-            alias(_tmap, "tmap"),
-            alias(_noremap, "noremap"), alias(_vnoremap, "vnoremap"),
-            alias(_nnoremap, "nnoremap"), alias(_xnoremap, "xnoremap"),
-            alias(_snoremap, "snoremap"), alias(_onoremap, "onoremap"),
-            alias(_inoremap, "inoremap"), alias(_lnoremap, "lnoremap"),
-            alias(_cnoremap, "cnoremap"), alias(_tnoremap, "tnoremap"),
-        )),
+        field(cmd, choice(for (name: str_t, ext: rule_t) in [
+            ("map", _map), ("nmap", _nmap), ("vmap", _vmap), ("xmap", _xmap),
+            ("smap", _smap), ("omap", _omap), ("imap", _imap), ("lmap", _lmap),
+            ("cmap", _cmap), ("tmap", _tmap),
+            ("noremap", _noremap), ("vnoremap", _vnoremap), ("nnoremap", _nnoremap),
+            ("xnoremap", _xnoremap), ("snoremap", _snoremap), ("onoremap", _onoremap),
+            ("inoremap", _inoremap), ("lnoremap", _lnoremap), ("cnoremap", _cnoremap),
+            ("tnoremap", _tnoremap),
+        ] { alias(ext, name) })),
         any_order_map_options(),
         _map_definition,
     )
