@@ -34,6 +34,7 @@ enum TokenType {
   ARG_EXPR,
   ARG_EXPR_LIST,
   ARG_SUBSTITUTE,
+  ARG_USER,
   PATTERN_OPEN,
   PATTERN,
   PATTERN_CLOSE,
@@ -176,6 +177,35 @@ static void consume_delimited(TSLexer *lexer, int32_t delimiter) {
   }
 }
 
+// Consumes a `[...]` collection in a pattern, in which the pattern delimiter
+// has no special meaning. Without a closing bracket this consumes the line.
+static void consume_collection(TSLexer *lexer) {
+  advance(lexer);
+  if (lexer->lookahead == '^') {
+    advance(lexer);
+  }
+  if (lexer->lookahead == ']') {
+    advance(lexer);
+  }
+  consume_delimited(lexer, ']');
+}
+
+// Consumes a pattern up to and including its closing delimiter.
+static void consume_pattern(TSLexer *lexer, int32_t delimiter) {
+  while (!at_eol(lexer)) {
+    if (lexer->lookahead == '\\') {
+      consume_escape(lexer);
+    } else if (lexer->lookahead == '[') {
+      consume_collection(lexer);
+    } else if (lexer->lookahead == delimiter) {
+      advance(lexer);
+      return;
+    } else {
+      advance(lexer);
+    }
+  }
+}
+
 // Ranges, see `skip_range()`.
 
 static bool scan_range(TSLexer *lexer) {
@@ -196,7 +226,7 @@ static bool scan_range(TSLexer *lexer) {
       }
     } else if (c == '/' || c == '?') {
       advance(lexer);
-      consume_delimited(lexer, c);
+      consume_pattern(lexer, c);
     } else if (c == '\\') {
       advance(lexer);
       c = lexer->lookahead;
@@ -406,6 +436,7 @@ static bool scan_command_name(Scanner *s, TSLexer *lexer, const bool *valid) {
     return false;
   }
   begin_command(s, flags);
+  s->trim = cls == CLASS_TEXT;  // the closing dot may be indented
   lexer->result_symbol = (TSSymbol)(NAME_BASE + cls);
   return true;
 }
@@ -675,6 +706,54 @@ static ExpressionResult scan_expression(Scanner *s, TSLexer *lexer, bool list) {
   return found ? EXPR_FOUND : EXPR_NONE;
 }
 
+// Arguments of a user command: up to a `|` or `"` that is not in a string.
+// A `"` at the start of a word without a closing quote on the line starts a
+// comment.
+static ExpressionResult scan_user_arguments(TSLexer *lexer) {
+  bool found = false;
+  int32_t prev = 0;
+
+  while (!at_eol(lexer)) {
+    int32_t c = lexer->lookahead;
+    if (c == '|' && prev != '\\') {
+      break;
+    }
+    if (is_blank(c)) {
+      advance(lexer);
+      prev = c;
+      continue;
+    }
+    if (c == '\'') {
+      advance(lexer);
+      consume_string(lexer, c);
+    } else if (c == '"' && prev != '\\') {
+      advance(lexer);
+      bool closed = false;
+      while (!at_eol(lexer) && !closed) {
+        if (lexer->lookahead == '\\') {
+          consume_escape(lexer);
+        } else {
+          closed = lexer->lookahead == '"';
+          advance(lexer);
+        }
+      }
+      if (!closed && (prev == 0 || is_blank(prev))) {
+        if (found) {
+          return EXPR_FOUND;  // the token ends before the comment
+        }
+        lexer->mark_end(lexer);
+        return EXPR_IS_COMMENT;
+      }
+    } else {
+      advance(lexer);
+    }
+    prev = c;
+    lexer->mark_end(lexer);
+    found = true;
+  }
+  return found ? EXPR_FOUND : EXPR_NONE;
+}
+
 // `:s{delim}pattern{delim}replacement{delim}flags`
 // The caller guarantees that the lookahead is part of the arguments.
 static void scan_substitute(Scanner *s, TSLexer *lexer) {
@@ -700,14 +779,7 @@ static void scan_substitute(Scanner *s, TSLexer *lexer) {
       advance(lexer);
       s->sub_stage++;
     } else if (c == '[' && s->sub_stage == SUB_PATTERN) {
-      advance(lexer);
-      if (lexer->lookahead == '^') {
-        advance(lexer);
-      }
-      if (lexer->lookahead == ']') {
-        advance(lexer);
-      }
-      consume_delimited(lexer, ']');
+      consume_collection(lexer);
     } else {
       advance(lexer);
     }
@@ -1003,6 +1075,19 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
       c = 0;
       lexer->mark_end(lexer);
     }
+  }
+
+  if (valid[ARG_USER]) {
+    ExpressionResult result = scan_user_arguments(lexer);
+    if (result == EXPR_FOUND) {
+      lexer->result_symbol = ARG_USER;
+      return true;
+    }
+    if (result == EXPR_IS_COMMENT && valid[COMMENT]) {
+      lexer->result_symbol = COMMENT;
+      return true;
+    }
+    return false;
   }
 
   if (valid[ARG_LINE]) {

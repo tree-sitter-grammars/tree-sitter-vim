@@ -48,11 +48,19 @@
           "named": true
         },
         {
+          "type": "body",
+          "named": true
+        },
+        {
           "type": "command",
           "named": true
         },
         {
           "type": "command_modifier",
+          "named": true
+        },
+        {
+          "type": "endmarker",
           "named": true
         },
         {
@@ -132,7 +140,7 @@
     "fields": {},
     "children": {
       "multiple": true,
-      "required": true,
+      "required": false,
       "types": [
         {
           "type": "body",
@@ -159,6 +167,11 @@
   },
   {
     "type": "pattern",
+    "named": true,
+    "fields": {}
+  },
+  {
+    "type": "range",
     "named": true,
     "fields": {}
   },
@@ -363,10 +376,6 @@
   },
   {
     "type": "parameter",
-    "named": true
-  },
-  {
-    "type": "range",
     "named": true
   },
   {
