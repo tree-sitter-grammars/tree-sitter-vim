@@ -1,0 +1,18 @@
+{
+  "files": 270,
+  "bytes": 5332688,
+  "lines": 179504,
+  "filesWithErrors": 98,
+  "errorNodes": 1194,
+  "missingNodes": 65,
+  "errorLines": 14837,
+  "errorLinePercent": 8.266,
+  "filesMostlyErrors": 7,
+  "unknownCommands": 13650,
+  "megabytesPerSecond": 26.6,
+  "states": 3350,
+  "largeStates": 124,
+  "symbols": 919,
+  "externalTokens": 112,
+  "parserBytes": 4696401
+}
