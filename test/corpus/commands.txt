@@ -32,7 +32,9 @@ sy on
   (command
     (command_name)
     (bang)
-    (arguments))
+    (function_declaration
+      (identifier)
+      (parameters)))
   (command
     (command_name))
   (command
@@ -77,7 +79,8 @@ if !x
     (arguments))
   (command
     (command_name)
-    (arguments)))
+    (unary_operation
+      (identifier))))
 
 ================================================================================
 Leading colons and blanks
@@ -91,7 +94,7 @@ Leading colons and blanks
 (script_file
   (command
     (command_name)
-    (arguments))
+    (integer_literal))
   (command
     (command_name)))
 
@@ -281,4 +284,4 @@ echo 1
 (script_file
   (command
     (command_name)
-    (arguments)))
+    (integer_literal)))

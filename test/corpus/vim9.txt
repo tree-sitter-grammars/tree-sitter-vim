@@ -15,7 +15,7 @@ endif
 (script_file
   (command
     (command_name)
-    (arguments))
+    (integer_literal))
   (vim9_definition)
   (command
     (command_name)))

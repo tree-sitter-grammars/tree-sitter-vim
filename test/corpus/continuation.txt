@@ -11,9 +11,12 @@ set tw=78
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
+  (let_statement
     (command_name)
-    (arguments))
+    (identifier)
+    (list
+      (integer_literal)
+      (integer_literal)))
   (command
     (command_name)
     (arguments)))
@@ -30,10 +33,13 @@ let x = [
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
+  (let_statement
     (command_name)
-    (arguments
-      (line_continuation_comment))))
+    (identifier)
+    (list
+      (integer_literal)
+      (line_continuation_comment)
+      (integer_literal))))
 
 ================================================================================
 String continued on the next line
@@ -47,13 +53,16 @@ call F("a
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
+  (let_statement
     (command_name)
-    (arguments))
+    (identifier)
+    (string_literal))
   (comment)
   (command
     (command_name)
-    (arguments)))
+    (call_expression
+      (identifier)
+      (string_literal))))
 
 ================================================================================
 Continuation starting with an operator
@@ -68,7 +77,11 @@ if a
 (script_file
   (command
     (command_name)
-    (arguments)))
+    (binary_operation
+      (binary_operation
+        (identifier)
+        (identifier))
+      (identifier))))
 
 ================================================================================
 Next command on a continuation line
@@ -85,7 +98,7 @@ redraw
     (command_name))
   (command
     (command_name)
-    (arguments))
+    (integer_literal))
   (command
     (command_name)))
 
@@ -111,3 +124,68 @@ g/a
     (pattern)
     (command
       (command_name))))
+
+================================================================================
+Lambda parameters continued on the next line
+================================================================================
+
+let F = {a,
+      \ b -> a + b}
+call map(l, {k,
+  \ v -> v})
+let F = {
+      \ a, b
+      \ -> a + b}
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (let_statement
+    (command_name)
+    (identifier)
+    (lambda_expression
+      (identifier)
+      (identifier)
+      (binary_operation
+        (identifier)
+        (identifier))))
+  (command
+    (command_name)
+    (call_expression
+      (identifier)
+      (identifier)
+      (lambda_expression
+        (identifier)
+        (identifier)
+        (identifier))))
+  (let_statement
+    (command_name)
+    (identifier)
+    (lambda_expression
+      (identifier)
+      (identifier)
+      (binary_operation
+        (identifier)
+        (identifier)))))
+
+================================================================================
+Comment between continued lambda parameters
+================================================================================
+
+let F = {a,
+      "\ comment
+      \ b -> a + b}
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (let_statement
+    (command_name)
+    (identifier)
+    (lambda_expression
+      (identifier)
+      (line_continuation_comment)
+      (identifier)
+      (binary_operation
+        (identifier)
+        (identifier)))))

@@ -1,0 +1,34 @@
+let s:var = g:dict.key + len("str") - 1.5
+" <- @keyword
+"   ^^ @module
+"     ^^^ @variable
+"         ^ @operator
+"           ^^ @module
+"             ^^^^ @variable
+"                  ^^^ @variable.member
+"                      ^ @operator
+"                        ^^^ @function.call
+"                            ^^^^^ @string
+"                                   ^ @operator
+"                                     ^^^ @number.float
+
+function! s:Foo(arg, ...) abort
+"         ^^ @module
+"           ^^^ @function
+"               ^^^ @variable.parameter
+"                    ^^^ @punctuation.special
+"                         ^^^^^ @keyword
+
+echo list->map({_, v -> v * 2}) &sw $HOME @a
+"          ^^^ @function.method.call
+"               ^ @variable.parameter
+"                  ^ @variable.parameter
+"                    ^^ @operator
+"                               ^^^ @variable.builtin
+"                                   ^^^^^ @variable.builtin
+"                                         ^^ @variable.builtin
+
+echo x ? 1 : 0x1F
+"      ^ @keyword.conditional.ternary
+"        ^ @number
+"            ^^^^ @number

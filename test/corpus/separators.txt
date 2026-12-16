@@ -11,7 +11,7 @@ redraw | echo 1 | redraw
     (command_name))
   (command
     (command_name)
-    (arguments))
+    (integer_literal))
   (command
     (command_name)))
 
@@ -120,7 +120,7 @@ tabdo windo echo 1 | echo 2
       (command_name)
       (command
         (command_name)
-        (arguments))
+        (integer_literal))
       (command
         (command_name)
-        (arguments)))))
+        (integer_literal)))))

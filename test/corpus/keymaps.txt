@@ -11,9 +11,12 @@ a	b	comment
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
+  (let_statement
     (command_name)
-    (arguments))
+    (scoped_identifier
+      (scope)
+      (identifier))
+    (string_literal))
   (command
     (command_name)
     (keymap_body)))
