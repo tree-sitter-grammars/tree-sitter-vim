@@ -8,8 +8,7 @@
       "file-types": [
         "vim"
       ],
-      "highlights": "queries/vim/highlights.scm",
-      "injections": "queries/vim/injections.scm"
+      "highlights": "queries/vim/highlights.scm"
     }
   ],
   "metadata": {

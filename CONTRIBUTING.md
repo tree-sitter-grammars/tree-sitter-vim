@@ -9,48 +9,44 @@ are:
   supported builtin commands can be found in the [keywords file]
 - Add support for language constructs.
 
-## Adding a new builtin command
+## How commands are parsed
 
-To add a new command, you only need to modify the [grammar] and the
-[keywords file], by doing the following:
+How a command's arguments are lexed depends on the command: whether `|` ends
+it, whether `"` starts a comment, and so on. The external [scanner file]
+resolves each command name against a table generated from Neovim's own
+command table and reports the command's *argument class*; the [grammar] has
+one rule per class.
 
-1. Add the following in the [keywords file], in the `KEYWORDS` object:
-```js
-<UPPERCASE UNIQUE NAME> = {
-  mandat = "<mandatory part of the command>",
-  opt = "<optional part of the command>",
-  ignore_comments_after = true|false <whether the parser needs to ignore comments after this command>
-}
+The table lives in `src/commands.h` and is generated:
+
+```sh
+node scripts/gen-commands.js path/to/neovim
 ```
-2. Add a new rule named `<command name>_statement` in the [grammar],
-   and add it to the `statement` rule. To use the command keyword in
-   the grammar, use `utils.keyword($, "<command name>")`.
-3. Add a test for your command in a custom file in the `test/corpus`
-   directory.
-4. Add highlighting for this command in [the highlight query], and
-   test it in [the highlight tests].
 
-Then open a pull request, and you'll be good to go !
+Do not edit it by hand. A command gets a default class from its flags in
+Neovim's `ex_cmds.lua`; to give it a richer one, add it to `CLASS_OVERRIDES`
+in `scripts/gen-commands.js` and regenerate. A new class needs a name token and
+usually an argument token: add them to `CLASSES` in the generator, to
+`externals` in the [grammar] and to `enum TokenType` in the [scanner file]
+(all three in the same order).
 
-Some notes on how this all works internally: we generate the keywords
-so that they can be used in the external scanner. To avoid to much
-hastle, and ensure the synchronisation between the grammar and the
-external scanner, some things must be done correctly. The `<UPPERCASE UNIQUE NAME>`
-is actually the name of the token on the C side.
-We create, for each keyword in the grammar, a hidden _external rule_
-named `"_" + mandat + opt`, and thus the `<command name>` mentionned
-above is actually `mandat + opt`.
+## Measuring
 
-## Adding new language constructs
+`scripts/metrics.js` parses a directory of Vim scripts and reports errors,
+unknown commands, speed and parser size:
 
-It should be sufficient to just modify the `grammar.js` for that,
-adding the appropriate rules.
+```sh
+node scripts/metrics.js --compare test/metrics/v0.8.1-runtime.json path/to/neovim/runtime
+```
 
-Be mindful though that you need to handle the command separators on
-your own, using the `$._cmd_separator` rule.
+CI runs it against the Neovim runtime with thresholds; lower them when a change
+improves coverage.
+
+## Tests
+
+Add a test for every construct in `test/corpus`, and highlighting tests in
+`test/highlight`. The tests and queries of the previous grammar are kept in
+`test/legacy` as a reference while the rewrite catches up; they are not run.
 
 [scanner file]: ./src/scanner.c
 [grammar]: ./grammar.js
-[the highlight query]: ./queries/highlights.scm
-[the highlight tests]: ./test/highlight/
-[keywords file]: ./keywords.js

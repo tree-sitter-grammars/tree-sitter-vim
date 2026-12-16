@@ -1,0 +1,41 @@
+================================================================================
+Vim9 function is opaque
+================================================================================
+
+if 1
+  def! g:Foo(x: number): string
+    # comment
+    var y: list<string> = []
+    return "a"
+  enddef
+endif
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (arguments))
+  (vim9_definition)
+  (command
+    (command_name)))
+
+================================================================================
+Nested and unterminated
+================================================================================
+
+def Outer()
+  def Inner()
+  enddef
+enddef
+redraw
+def Open()
+  echo 1
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (vim9_definition)
+  (command
+    (command_name))
+  (vim9_definition))
