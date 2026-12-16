@@ -32,6 +32,8 @@ local CLASSES = {
   'GLOBAL', -- {delim}pattern{delim} followed by a command sequence
   'MODIFIER', -- followed by another command
   'FILTER', -- modifier taking a pattern
+  'SCRIPT', -- a line of another language, or a heredoc
+  'KEYMAP', -- the rest of the file is a keymap table
   'USER', -- user-defined command
   'UNKNOWN', -- lowercase word that is not a command
 }
@@ -51,6 +53,11 @@ local CLASS_OVERRIDES = {
     'folddoopen', 'folddoclosed', 'debug',
   },
   GLOBAL = { 'global', 'vglobal' },
+  SCRIPT = {
+    'lua', 'perl', 'python', 'python3', 'py3', 'pythonx', 'pyx', 'ruby',
+    'mzscheme', 'tcl',
+  },
+  KEYMAP = { 'loadkeymap' },
 }
 
 -- Flags the scanner needs beyond the class.
@@ -61,6 +68,7 @@ local FLAGS = {
   { 'REGISTER', 8 }, -- a leading `"` is a register name, not a comment
   { 'SHELL', 16 }, -- arguments starting with `!` are a shell command up to the end of the line
   { 'SHELL_BANG', 32 }, -- so are all arguments after a bang (`:r!cmd`)
+  { 'HEREDOC', 64 }, -- `=<<` starts a heredoc
 }
 -- Commands that get the flags Neovim's table does not have.
 local EXTRA_FLAGS = {
@@ -68,6 +76,7 @@ local EXTRA_FLAGS = {
   REGISTER = { '@', 'redir' },
   SHELL = { 'read', 'write' },
   SHELL_BANG = { 'read' },
+  HEREDOC = { 'let', 'const' },
 }
 
 -- `EX_*` flags from src/nvim/ex_cmds_defs.h; ex_cmds.lua does not export them all.
