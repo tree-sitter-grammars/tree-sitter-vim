@@ -12,7 +12,7 @@ export default grammar({
   externals: ($) => [
     $.comment,
     $.shebang,
-    $.range,
+    $._range,
     $.bang,
     // Command names, one token per argument class
     $._name_bar_comment,
@@ -27,6 +27,7 @@ export default grammar({
     $._name_filter,
     $._name_script,
     $._name_keymap,
+    $._name_text,
     $._name_user,
     $._name_unknown,
     // Arguments
@@ -36,6 +37,7 @@ export default grammar({
     $._arg_expr,
     $._arg_expr_list,
     $._arg_substitute,
+    $._arg_user,
     $._pattern_open,
     $._pattern,
     $._pattern_close,
@@ -120,6 +122,16 @@ export default grammar({
           $._name_keymap,
           seq($._block_newline, optional($.keymap_body)),
         ),
+        // :h :append
+        command(
+          $,
+          $._name_text,
+          seq(
+            $._block_newline,
+            optional(alias($._heredoc_body, $.body)),
+            optional(alias($._heredoc_end, $.endmarker)),
+          ),
+        ),
         // :h :windo etc.: the rest of the line is a command sequence
         command($, $._name_do, $._commands),
         // :h :global
@@ -135,13 +147,20 @@ export default grammar({
       )),
 
     // :h user-commands
-    user_command: ($) => command($, $._name_user, args($, $._arg_line)),
+    // Whether `|` and `"` belong to the arguments depends on how the command
+    // was defined. They are taken to end the command, as for most commands,
+    // unless quoted.
+    user_command: ($) => command($, $._name_user, args($, $._arg_user)),
 
     // A lowercase word that is not a command.
     unknown_command: ($) => command($, $._name_unknown, args($, $._arg_line)),
 
-    // :h :range
+    // A range without a command jumps to the line.
     range_statement: ($) => seq(optional($._modifiers), field("range", $.range)),
+
+    // :h :range
+    // More than one token only if split by a line continuation.
+    range: ($) => repeat1($._range),
 
     pattern: ($) => repeat1($._pattern),
 
@@ -155,7 +174,8 @@ export default grammar({
         optional($.comment),
         $._block_newline,
         optional(alias($._heredoc_body, $.body)),
-        alias($._heredoc_end, $.endmarker),
+        // A heredoc may also run to the end of the file.
+        optional(alias($._heredoc_end, $.endmarker)),
       ),
   },
 });

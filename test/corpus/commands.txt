@@ -196,7 +196,7 @@ Symbol commands
 User command
 ================================================================================
 
-Plug 'a/b' | " not a comment
+Plug 'a/b'
 MyCmd! arg
 N
 Next
@@ -213,6 +213,48 @@ Next
     (arguments))
   (command
     (command_name))
+  (command
+    (command_name)))
+
+================================================================================
+User command arguments end at a bar or comment
+================================================================================
+
+Foo a | Bar b
+Plug 'a/b' " comment
+Foo "str" | Bar
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (user_command
+    (command_name)
+    (arguments))
+  (user_command
+    (command_name)
+    (arguments))
+  (user_command
+    (command_name)
+    (arguments))
+  (comment)
+  (user_command
+    (command_name)
+    (arguments))
+  (user_command
+    (command_name)))
+
+================================================================================
+Quoted and escaped bars in user command arguments
+================================================================================
+
+Foo "s|t" 'u|v' x \| y | redraw
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (user_command
+    (command_name)
+    (arguments))
   (command
     (command_name)))
 

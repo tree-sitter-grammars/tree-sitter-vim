@@ -63,7 +63,8 @@ const parser = ["--lib-path", lib, "--lang-name", language];
 
 // Parse: success and timing per file.
 const parsed = run(["parse", ...parser, "--paths", list, "-q", "-j"]);
-const summary = JSON.parse(parsed.slice(parsed.lastIndexOf("\n{")));
+// Files with errors are listed before the summary; without any, it comes first.
+const summary = JSON.parse(parsed.slice(parsed.lastIndexOf("\n{") + 1));
 
 // Query: every ERROR and MISSING node, and every command the grammar does not know.
 const nodeTypes = JSON.parse(readFileSync(join(opts.grammar, "src/node-types.json"), "utf8"));
