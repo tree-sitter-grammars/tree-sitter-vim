@@ -13,3 +13,6 @@ Package.swift linguist-generated
 # Zig bindings
 build.zig linguist-generated
 build.zig.zon linguist-generated
+
+# Keeps its carriage returns on purpose
+test/corpus/crlf.txt -text

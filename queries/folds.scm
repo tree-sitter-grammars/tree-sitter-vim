@@ -1,4 +1,1 @@
-[
-  (if_statement)
-  (function_definition)
-] @fold
+(vim9_definition) @fold
