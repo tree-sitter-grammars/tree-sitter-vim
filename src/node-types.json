@@ -56,6 +56,14 @@
           "named": true
         },
         {
+          "type": "heredoc",
+          "named": true
+        },
+        {
+          "type": "keymap_body",
+          "named": true
+        },
+        {
           "type": "pattern",
           "named": true
         },
@@ -113,6 +121,37 @@
         },
         {
           "type": "pattern",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "heredoc",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "body",
+          "named": true
+        },
+        {
+          "type": "comment",
+          "named": true
+        },
+        {
+          "type": "endmarker",
+          "named": true
+        },
+        {
+          "type": "marker_definition",
+          "named": true
+        },
+        {
+          "type": "parameter",
           "named": true
         }
       ]
@@ -294,6 +333,10 @@
     "named": true
   },
   {
+    "type": "body",
+    "named": true
+  },
+  {
     "type": "command_name",
     "named": true
   },
@@ -302,9 +345,25 @@
     "named": true
   },
   {
+    "type": "endmarker",
+    "named": true
+  },
+  {
+    "type": "keymap_body",
+    "named": true
+  },
+  {
     "type": "line_continuation_comment",
     "named": true,
     "extra": true
+  },
+  {
+    "type": "marker_definition",
+    "named": true
+  },
+  {
+    "type": "parameter",
+    "named": true
   },
   {
     "type": "range",
