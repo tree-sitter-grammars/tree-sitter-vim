@@ -1,0 +1,820 @@
+================================================================================
+Numbers
+================================================================================
+
+echo 1 017 0o17 0x1F 0b11 1.5 1.5e-3 0zDEAD.BEEF
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (integer_literal)
+    (integer_literal)
+    (integer_literal)
+    (integer_literal)
+    (integer_literal)
+    (float_literal)
+    (float_literal)
+    (blob_literal)))
+
+================================================================================
+Strings
+================================================================================
+
+echo "a \" b" 'c '' d' "" ''
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (string_literal)
+    (string_literal)
+    (string_literal)
+    (string_literal)))
+
+================================================================================
+Interpolated strings
+================================================================================
+
+echo $"a {b + 1} c {{d}} {e}" $'x {y} '' z'
+echo $"{$"{a}"}"
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (interpolated_string
+      (interpolation
+        (binary_operation
+          (identifier)
+          (integer_literal)))
+      (interpolation
+        (identifier)))
+    (interpolated_string
+      (interpolation
+        (identifier))))
+  (command
+    (command_name)
+    (interpolated_string
+      (interpolation
+        (interpolated_string
+          (interpolation
+            (identifier)))))))
+
+================================================================================
+Variables
+================================================================================
+
+echo a g:b s:c a:1 a:000 v:true foo#bar#baz <SID>x
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (identifier)
+    (scoped_identifier
+      (scope)
+      (identifier))
+    (scoped_identifier
+      (scope)
+      (identifier))
+    (scoped_identifier
+      (scope)
+      (identifier))
+    (scoped_identifier
+      (scope)
+      (identifier))
+    (scoped_identifier
+      (scope)
+      (identifier))
+    (identifier)
+    (scoped_identifier
+      (scope)
+      (identifier))))
+
+================================================================================
+Scope dictionaries
+================================================================================
+
+echo get(b:, "x", 0) keys(g:) s:
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (call_expression
+      (identifier)
+      (scope_dict
+        (scope))
+      (string_literal)
+      (integer_literal))
+    (call_expression
+      (identifier)
+      (scope_dict
+        (scope)))
+    (scope_dict
+      (scope))))
+
+================================================================================
+Curly braces names
+================================================================================
+
+echo x{y}z {a}b s:{c}_d my_{&ft}_var
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (identifier
+      (curly_braces_name
+        (identifier)))
+    (identifier
+      (curly_braces_name
+        (identifier)))
+    (scoped_identifier
+      (scope)
+      (identifier
+        (curly_braces_name
+          (identifier))))
+    (identifier
+      (curly_braces_name
+        (option)))))
+
+================================================================================
+Options, environment variables and registers
+================================================================================
+
+echo &sw &l:ts &g:et $HOME @a @" @/ @@
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (option)
+    (option)
+    (option)
+    (env_variable)
+    (register)
+    (register)
+    (register)
+    (register)))
+
+================================================================================
+Lists
+================================================================================
+
+echo [] [1] [1, 2,] [a, [b]]
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (list)
+    (list
+      (integer_literal))
+    (list
+      (integer_literal)
+      (integer_literal))
+    (list
+      (identifier)
+      (list
+        (identifier)))))
+
+================================================================================
+Dictionaries
+================================================================================
+
+echo {} {"a": 1} {a : 1, b : [2],} {s:k : v}
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (dictionary)
+    (dictionary
+      (dictionary_entry
+        (string_literal)
+        (integer_literal)))
+    (dictionary
+      (dictionary_entry
+        (identifier)
+        (integer_literal))
+      (dictionary_entry
+        (identifier)
+        (list
+          (integer_literal))))
+    (dictionary
+      (dictionary_entry
+        (scoped_identifier
+          (scope)
+          (identifier))
+        (identifier)))))
+
+================================================================================
+Literal dictionaries
+================================================================================
+
+echo #{} #{a: 1, b-c: 2, 3d: 3,}
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (literal_dictionary)
+    (literal_dictionary
+      (dictionary_entry
+        (literal_key)
+        (integer_literal))
+      (dictionary_entry
+        (literal_key)
+        (integer_literal))
+      (dictionary_entry
+        (literal_key)
+        (integer_literal)))))
+
+================================================================================
+Lambdas
+================================================================================
+
+echo {-> 1} {a -> a} {a, b -> a + b} {... -> a:000}
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (lambda_expression
+      (integer_literal))
+    (lambda_expression
+      (identifier)
+      (identifier))
+    (lambda_expression
+      (identifier)
+      (identifier)
+      (binary_operation
+        (identifier)
+        (identifier)))
+    (lambda_expression
+      (spread)
+      (scoped_identifier
+        (scope)
+        (identifier)))))
+
+================================================================================
+Lambda or dictionary
+================================================================================
+
+echo {a -> {b : a}} {"a": {-> 1}}
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (lambda_expression
+      (identifier)
+      (dictionary
+        (dictionary_entry
+          (identifier)
+          (identifier))))
+    (dictionary
+      (dictionary_entry
+        (string_literal)
+        (lambda_expression
+          (integer_literal))))))
+
+================================================================================
+Unary operators
+================================================================================
+
+echo -1 +a !b !!c - -d
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (binary_operation
+      (unary_operation
+        (integer_literal))
+      (identifier))
+    (unary_operation
+      (identifier))
+    (binary_operation
+      (unary_operation
+        (unary_operation
+          (identifier)))
+      (unary_operation
+        (identifier)))))
+
+================================================================================
+Arithmetic and concatenation
+================================================================================
+
+echo a + b * c - d / e % f
+echo a . b .. c
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (binary_operation
+      (binary_operation
+        (identifier)
+        (binary_operation
+          (identifier)
+          (identifier)))
+      (binary_operation
+        (binary_operation
+          (identifier)
+          (identifier))
+        (identifier))))
+  (command
+    (command_name)
+    (binary_operation
+      (binary_operation
+        (identifier)
+        (identifier))
+      (identifier))))
+
+================================================================================
+Comparison
+================================================================================
+
+echo a == b != c
+echo a ==# b || c =~? d && e isnot f
+echo a is# b
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (binary_operation
+      (binary_operation
+        (identifier)
+        (identifier))
+      (identifier)))
+  (command
+    (command_name)
+    (binary_operation
+      (binary_operation
+        (identifier)
+        (identifier))
+      (binary_operation
+        (binary_operation
+          (identifier)
+          (identifier))
+        (binary_operation
+          (identifier)
+          (identifier)))))
+  (command
+    (command_name)
+    (binary_operation
+      (identifier)
+      (identifier))))
+
+================================================================================
+Ternary and falsy operators
+================================================================================
+
+echo a ? b : c ? d : e
+echo a ?? b ?? c
+echo a ? s:b : s:c
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (ternary_expression
+      (identifier)
+      (identifier)
+      (ternary_expression
+        (identifier)
+        (identifier)
+        (identifier))))
+  (command
+    (command_name)
+    (binary_operation
+      (identifier)
+      (binary_operation
+        (identifier)
+        (identifier))))
+  (command
+    (command_name)
+    (ternary_expression
+      (identifier)
+      (scoped_identifier
+        (scope)
+        (identifier))
+      (scoped_identifier
+        (scope)
+        (identifier)))))
+
+================================================================================
+Parentheses
+================================================================================
+
+echo (a + b) * c
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (binary_operation
+      (parenthesized_expression
+        (binary_operation
+          (identifier)
+          (identifier)))
+      (identifier))))
+
+================================================================================
+Index and slice
+================================================================================
+
+echo a[0] a[b + 1][c] a[1:2] a[:2] a[1:] a[:] a[i : j]
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (index_expression
+      (identifier)
+      (integer_literal))
+    (index_expression
+      (index_expression
+        (identifier)
+        (binary_operation
+          (identifier)
+          (integer_literal)))
+      (identifier))
+    (slice_expression
+      (identifier)
+      (integer_literal)
+      (integer_literal))
+    (slice_expression
+      (identifier)
+      (integer_literal))
+    (slice_expression
+      (identifier)
+      (integer_literal))
+    (slice_expression
+      (identifier))
+    (slice_expression
+      (identifier)
+      (identifier)
+      (identifier))))
+
+================================================================================
+A blank before the bracket starts a list
+================================================================================
+
+echo a [0]
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (identifier)
+    (list
+      (integer_literal))))
+
+================================================================================
+Field access needs no blanks around the dot
+================================================================================
+
+echo a.b a.b.c g:d.e a.1
+echo a . b
+echo a .b
+echo a. b
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (field_expression
+      (identifier)
+      (identifier))
+    (field_expression
+      (field_expression
+        (identifier)
+        (identifier))
+      (identifier))
+    (field_expression
+      (scoped_identifier
+        (scope)
+        (identifier))
+      (identifier))
+    (field_expression
+      (identifier)
+      (identifier)))
+  (command
+    (command_name)
+    (binary_operation
+      (identifier)
+      (identifier)))
+  (command
+    (command_name)
+    (binary_operation
+      (identifier)
+      (identifier)))
+  (command
+    (command_name)
+    (binary_operation
+      (identifier)
+      (identifier))))
+
+================================================================================
+Dot after a literal or before a scope is concatenation
+================================================================================
+
+echo "a".b.'c'
+echo a.g:b.s:c
+echo a.&ft.$HOME
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (binary_operation
+      (binary_operation
+        (string_literal)
+        (identifier))
+      (string_literal)))
+  (command
+    (command_name)
+    (binary_operation
+      (binary_operation
+        (identifier)
+        (scoped_identifier
+          (scope)
+          (identifier)))
+      (scoped_identifier
+        (scope)
+        (identifier))))
+  (command
+    (command_name)
+    (binary_operation
+      (binary_operation
+        (identifier)
+        (option))
+      (env_variable))))
+
+================================================================================
+Calls
+================================================================================
+
+echo f() f(a) f(a, b,) s:f(1) a#b(2) d.f(3) f(1)(2)
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (call_expression
+      (identifier))
+    (call_expression
+      (identifier)
+      (identifier))
+    (call_expression
+      (identifier)
+      (identifier)
+      (identifier))
+    (call_expression
+      (scoped_identifier
+        (scope)
+        (identifier))
+      (integer_literal))
+    (call_expression
+      (identifier)
+      (integer_literal))
+    (call_expression
+      (field_expression
+        (identifier)
+        (identifier))
+      (integer_literal))
+    (call_expression
+      (call_expression
+        (identifier)
+        (integer_literal))
+      (integer_literal))))
+
+================================================================================
+Calls with a blank before the parenthesis
+================================================================================
+
+echo f (a)
+call d.f (a)
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (call_expression
+      (identifier)
+      (identifier)))
+  (command
+    (command_name)
+    (call_expression
+      (field_expression
+        (identifier)
+        (identifier))
+      (identifier))))
+
+================================================================================
+Calling a lambda
+================================================================================
+
+echo {a -> a}(1)
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (call_expression
+      (lambda_expression
+        (identifier)
+        (identifier))
+      (integer_literal))))
+
+================================================================================
+Methods
+================================================================================
+
+echo a->f() a->f(b)->g(c, d) a->s:f() a->{x -> x}()
+echo -1->abs()
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (method_expression
+      (identifier)
+      (identifier))
+    (method_expression
+      (method_expression
+        (identifier)
+        (identifier)
+        (identifier))
+      (identifier)
+      (identifier)
+      (identifier))
+    (method_expression
+      (identifier)
+      (scoped_identifier
+        (scope)
+        (identifier)))
+    (method_expression
+      (identifier)
+      (lambda_expression
+        (identifier)
+        (identifier))))
+  (command
+    (command_name)
+    (method_expression
+      (unary_operation
+        (integer_literal))
+      (identifier))))
+
+================================================================================
+Lua calls
+================================================================================
+
+call v:lua.require'mod'.f(1)
+echo v:lua.f(2)
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (call_expression
+      (field_expression
+        (call_expression
+          (field_expression
+            (scoped_identifier
+              (scope)
+              (identifier))
+            (identifier))
+          (string_literal))
+        (identifier))
+      (integer_literal)))
+  (command
+    (command_name)
+    (call_expression
+      (field_expression
+        (scoped_identifier
+          (scope)
+          (identifier))
+        (identifier))
+      (integer_literal))))
+
+================================================================================
+Juxtaposed expressions
+================================================================================
+
+echo a b "c" 'd' 1 [2] {3 : 4} -5
+echo a -1
+echo a - 1
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (identifier)
+    (identifier)
+    (string_literal)
+    (string_literal)
+    (integer_literal)
+    (list
+      (integer_literal))
+    (binary_operation
+      (dictionary
+        (dictionary_entry
+          (integer_literal)
+          (integer_literal)))
+      (integer_literal)))
+  (command
+    (command_name)
+    (binary_operation
+      (identifier)
+      (integer_literal)))
+  (command
+    (command_name)
+    (binary_operation
+      (identifier)
+      (integer_literal))))
+
+================================================================================
+Expression continued on the next line
+================================================================================
+
+echo a +
+  \ b
+echo [
+  \ 1,
+  \ 2,
+  \ ]
+let d = {
+  \ "a": 1,
+  \}
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (binary_operation
+      (identifier)
+      (identifier)))
+  (command
+    (command_name)
+    (list
+      (integer_literal)
+      (integer_literal)))
+  (let_statement
+    (command_name)
+    (identifier)
+    (dictionary
+      (dictionary_entry
+        (string_literal)
+        (integer_literal)))))
+
+================================================================================
+String continued on the next line
+================================================================================
+
+echo "a
+  \ b" . 'c
+  \ d
+  \ e'
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (binary_operation
+      (string_literal)
+      (string_literal))))

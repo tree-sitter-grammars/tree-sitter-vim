@@ -12,10 +12,12 @@ if x
 (script_file
   (command
     (command_name)
-    (arguments))
+    (integer_literal))
   (command
     (command_name))
   (comment)
   (command
     (command_name)
-    (arguments)))
+    (binary_operation
+      (identifier)
+      (identifier))))

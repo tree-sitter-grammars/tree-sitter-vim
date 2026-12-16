@@ -25,8 +25,11 @@ local CLASSES = {
   'BAR_COMMENT', -- raw arguments, ended by `|` or `"`
   'BAR', -- raw arguments, ended by `|`
   'LINE', -- raw arguments up to the end of the line
-  'EXPR', -- one expression (or names): `"` after an operand is a comment
-  'EXPR_LIST', -- several expressions: `"` always starts a string
+  'EXPR', -- one expression
+  'EXPR_LIST', -- several expressions
+  'LET', -- an assignment
+  'FOR', -- {var} in {expr}
+  'FUNCTION', -- a function declaration
   'SUBSTITUTE', -- {delim}pattern{delim}replacement{delim}flags, then `|` or `"`
   'DO', -- arguments are a command sequence
   'GLOBAL', -- {delim}pattern{delim} followed by a command sequence
@@ -42,12 +45,17 @@ local CLASSES = {
 -- stylua: ignore
 local CLASS_OVERRIDES = {
   EXPR = {
-    'if', 'elseif', 'while', 'for', 'return', 'throw', 'call', 'eval', 'let',
-    'const', 'unlet', 'lockvar', 'unlockvar', 'defer', 'delfunction',
-    'function', 'caddexpr', 'cexpr', 'cgetexpr', 'laddexpr', 'lexpr',
+    'if', 'elseif', 'while', 'return', 'throw', 'call', 'eval', 'defer',
+    'delfunction', 'caddexpr', 'cexpr', 'cgetexpr', 'laddexpr', 'lexpr',
     'lgetexpr',
   },
-  EXPR_LIST = { 'echo', 'echon', 'echomsg', 'echoerr', 'execute' },
+  EXPR_LIST = {
+    'echo', 'echon', 'echomsg', 'echoerr', 'execute', 'unlet', 'lockvar',
+    'unlockvar',
+  },
+  LET = { 'let', 'const' },
+  FOR = { 'for' },
+  FUNCTION = { 'function' },
   SUBSTITUTE = { 'substitute', 'smagic', 'snomagic', '&', '~' },
   DO = {
     'argdo', 'bufdo', 'cdo', 'cfdo', 'ldo', 'lfdo', 'tabdo', 'windo',
@@ -70,7 +78,6 @@ local FLAGS = {
   { 'REGISTER', 8 }, -- a leading `"` is a register name, not a comment
   { 'SHELL', 16 }, -- arguments starting with `!` are a shell command up to the end of the line
   { 'SHELL_BANG', 32 }, -- so are all arguments after a bang (`:r!cmd`)
-  { 'HEREDOC', 64 }, -- `=<<` starts a heredoc
 }
 -- Commands that get the flags Neovim's table does not have.
 local EXTRA_FLAGS = {
@@ -78,7 +85,6 @@ local EXTRA_FLAGS = {
   REGISTER = { '@', 'redir' },
   SHELL = { 'read', 'write' },
   SHELL_BANG = { 'read' },
-  HEREDOC = { 'let', 'const' },
 }
 
 -- `EX_*` flags from src/nvim/ex_cmds_defs.h; ex_cmds.lua does not export them all.
