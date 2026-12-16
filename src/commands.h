@@ -17,6 +17,7 @@ typedef enum {
   CLASS_FILTER,
   CLASS_SCRIPT,
   CLASS_KEYMAP,
+  CLASS_TEXT,
   CLASS_USER,
   CLASS_UNKNOWN,
 } CommandClass;
@@ -45,7 +46,7 @@ typedef struct {
 
 // In Neovim's table order: the first entry that starts with the typed word wins.
 static const VimCommand vim_commands[VIM_COMMAND_COUNT] = {
-  {"append", 6, 1, CLASS_BAR_COMMENT, CMD_FLAG_BANG},
+  {"append", 6, 1, CLASS_TEXT, CMD_FLAG_BANG},
   {"abbreviate", 10, 2, CLASS_BAR, 0},
   {"abclear", 7, 3, CLASS_BAR_COMMENT, 0},
   {"aboveleft", 9, 3, CLASS_MODIFIER, 0},
@@ -90,7 +91,7 @@ static const VimCommand vim_commands[VIM_COMMAND_COUNT] = {
   {"bufdo", 5, 4, CLASS_DO, CMD_FLAG_BANG},
   {"bunload", 7, 3, CLASS_BAR_COMMENT, CMD_FLAG_BANG},
   {"bwipeout", 8, 2, CLASS_BAR_COMMENT, CMD_FLAG_BANG},
-  {"change", 6, 1, CLASS_BAR_COMMENT, CMD_FLAG_BANG},
+  {"change", 6, 1, CLASS_TEXT, CMD_FLAG_BANG},
   {"cNext", 5, 2, CLASS_BAR_COMMENT, CMD_FLAG_BANG},
   {"cNfile", 6, 3, CLASS_BAR_COMMENT, CMD_FLAG_BANG},
   {"cabbrev", 7, 2, CLASS_BAR, 0},
@@ -232,7 +233,7 @@ static const VimCommand vim_commands[VIM_COMMAND_COUNT] = {
   {"hide", 4, 3, CLASS_MODIFIER, CMD_FLAG_BANG},
   {"history", 7, 3, CLASS_BAR_COMMENT, 0},
   {"horizontal", 10, 2, CLASS_MODIFIER, 0},
-  {"insert", 6, 1, CLASS_BAR_COMMENT, CMD_FLAG_BANG},
+  {"insert", 6, 1, CLASS_TEXT, CMD_FLAG_BANG},
   {"iabbrev", 7, 2, CLASS_BAR, 0},
   {"iabclear", 8, 4, CLASS_BAR_COMMENT, 0},
   {"if", 2, 2, CLASS_EXPR, 0},

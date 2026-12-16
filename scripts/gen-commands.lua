@@ -34,6 +34,7 @@ local CLASSES = {
   'FILTER', -- modifier taking a pattern
   'SCRIPT', -- a line of another language, or a heredoc
   'KEYMAP', -- the rest of the file is a keymap table
+  'TEXT', -- followed by lines of text up to a line with only a dot
   'USER', -- user-defined command
   'UNKNOWN', -- lowercase word that is not a command
 }
@@ -58,6 +59,7 @@ local CLASS_OVERRIDES = {
     'mzscheme', 'tcl',
   },
   KEYMAP = { 'loadkeymap' },
+  TEXT = { 'append', 'insert', 'change' },
 }
 
 -- Flags the scanner needs beyond the class.
