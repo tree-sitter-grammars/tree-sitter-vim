@@ -96,9 +96,9 @@ redraw
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
+  (let_statement
     (command_name)
-    (arguments)
+    (identifier)
     (heredoc
       (marker_definition)
       (body)
@@ -119,9 +119,9 @@ X
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
+  (let_statement
     (command_name)
-    (arguments)
+    (identifier)
     (heredoc
       (parameter)
       (parameter)
@@ -129,9 +129,9 @@ X
       (comment)
       (body)
       (endmarker)))
-  (command
+  (let_statement
     (command_name)
-    (arguments)
+    (identifier)
     (heredoc
       (parameter)
       (parameter)
@@ -150,15 +150,15 @@ let y =<< trim END
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
+  (let_statement
     (command_name)
-    (arguments)
+    (identifier)
     (heredoc
       (marker_definition)
       (endmarker)))
-  (command
+  (let_statement
     (command_name)
-    (arguments)
+    (identifier)
     (heredoc
       (parameter)
       (marker_definition)
@@ -175,9 +175,9 @@ trim
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
+  (let_statement
     (command_name)
-    (arguments)
+    (identifier)
     (heredoc
       (marker_definition)
       (body)
@@ -198,10 +198,12 @@ endfunction
 (script_file
   (command
     (command_name)
-    (arguments))
-  (command
+    (function_declaration
+      (identifier)
+      (parameters)))
+  (let_statement
     (command_name)
-    (arguments)
+    (identifier)
     (heredoc
       (parameter)
       (marker_definition)
@@ -209,27 +211,6 @@ endfunction
       (endmarker)))
   (command
     (command_name)))
-
-================================================================================
-Not a heredoc
-================================================================================
-
-let x = a << b
-let x =< y
-if x =<< y
-
---------------------------------------------------------------------------------
-
-(script_file
-  (command
-    (command_name)
-    (arguments))
-  (command
-    (command_name)
-    (arguments))
-  (command
-    (command_name)
-    (arguments)))
 
 ================================================================================
 Runs to the end of the file

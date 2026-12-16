@@ -36,7 +36,7 @@ sil exe "x"
     (command_modifier
       (command_name))
     (command_name)
-    (arguments)))
+    (string_literal)))
 
 ================================================================================
 Modifier without command

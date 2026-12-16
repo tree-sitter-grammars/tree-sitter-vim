@@ -31,8 +31,6 @@ enum TokenType {
   ARG_BAR_COMMENT,
   ARG_BAR,
   ARG_LINE,
-  ARG_EXPR,
-  ARG_EXPR_LIST,
   ARG_SUBSTITUTE,
   ARG_USER,
   PATTERN_OPEN,
@@ -47,6 +45,16 @@ enum TokenType {
   HEREDOC_BODY,
   HEREDOC_END,
   KEYMAP_BODY,
+  STRING,
+  STRING_OPEN,
+  STRING_MIDDLE,
+  STRING_CLOSE,
+  IMMEDIATE_STRING,
+  INTERPOLATION_START,
+  INTERPOLATION_CONTENT,
+  INTERPOLATION_END,
+  LAMBDA_OPEN,
+  FIELD_DOT,
   ERROR_SENTINEL,
 };
 
@@ -60,22 +68,25 @@ enum SubstituteStage {
   SUB_FLAGS,
 };
 
+// Interpolated strings can be nested through their `{expr}` parts.
+#define INTERPOLATION_MAX 4
+
 typedef struct {
   uint8_t flags;         // CMD_FLAG_* of the current command
   bool pending_bang;     // the command name was just lexed and accepts `!`
   bool arg_started;      // an argument fragment was already lexed
-  uint8_t quote;         // open string delimiter in expression arguments
-  bool prev_operand;     // last expression token was an operand
-  uint8_t sub_stage;     // progress through `:s` arguments
   bool shell;            // arguments are a shell command
-  bool force_string;     // the next `"` starts a string continued on the next line
-  uint32_t delimiter;    // current pattern delimiter
+  uint8_t sub_stage;     // progress through `:s` arguments
+  uint8_t quote;         // delimiter of a string continued on the next line
+  uint8_t interpolation_depth;
+  uint8_t interpolation[INTERPOLATION_MAX];  // delimiters of open interpolated strings
   bool trim;             // the heredoc end marker may be indented
   uint8_t marker_len;    // 0: not in a heredoc
+  uint32_t delimiter;    // current pattern delimiter
   uint32_t marker[MARKER_MAX];
 } Scanner;
 
-#define STATE_SIZE 14
+#define STATE_SIZE (9 + INTERPOLATION_MAX + 4)
 
 static inline void reset(Scanner *s) { memset(s, 0, sizeof(*s)); }
 
@@ -85,20 +96,23 @@ void tree_sitter_vim_external_scanner_destroy(void *payload) { ts_free(payload);
 
 unsigned tree_sitter_vim_external_scanner_serialize(void *payload, char *buffer) {
   const Scanner *s = (const Scanner *)payload;
-  buffer[0] = (char)s->flags;
-  buffer[1] = (char)s->pending_bang;
-  buffer[2] = (char)s->arg_started;
-  buffer[3] = (char)s->quote;
-  buffer[4] = (char)s->prev_operand;
-  buffer[5] = (char)s->sub_stage;
-  buffer[6] = (char)s->shell;
-  buffer[7] = (char)s->force_string;
-  memcpy(buffer + 8, &s->delimiter, sizeof(uint32_t));
-  buffer[12] = (char)s->trim;
-  buffer[13] = (char)s->marker_len;
+  unsigned n = 0;
+  buffer[n++] = (char)s->flags;
+  buffer[n++] = (char)s->pending_bang;
+  buffer[n++] = (char)s->arg_started;
+  buffer[n++] = (char)s->shell;
+  buffer[n++] = (char)s->sub_stage;
+  buffer[n++] = (char)s->quote;
+  buffer[n++] = (char)s->interpolation_depth;
+  memcpy(buffer + n, s->interpolation, INTERPOLATION_MAX);
+  n += INTERPOLATION_MAX;
+  buffer[n++] = (char)s->trim;
+  buffer[n++] = (char)s->marker_len;
+  memcpy(buffer + n, &s->delimiter, sizeof(uint32_t));
+  n += (unsigned)sizeof(uint32_t);
   unsigned stored = s->marker_len < MARKER_MAX ? s->marker_len : MARKER_MAX;
-  memcpy(buffer + STATE_SIZE, s->marker, stored * sizeof(uint32_t));
-  return STATE_SIZE + stored * (unsigned)sizeof(uint32_t);
+  memcpy(buffer + n, s->marker, stored * sizeof(uint32_t));
+  return n + stored * (unsigned)sizeof(uint32_t);
 }
 
 void tree_sitter_vim_external_scanner_deserialize(void *payload, const char *buffer,
@@ -108,23 +122,26 @@ void tree_sitter_vim_external_scanner_deserialize(void *payload, const char *buf
   if (length < STATE_SIZE) {
     return;
   }
-  s->flags = (uint8_t)buffer[0];
-  s->pending_bang = buffer[1] != 0;
-  s->arg_started = buffer[2] != 0;
-  s->quote = (uint8_t)buffer[3];
-  s->prev_operand = buffer[4] != 0;
-  s->sub_stage = (uint8_t)buffer[5];
-  s->shell = buffer[6] != 0;
-  s->force_string = buffer[7] != 0;
-  memcpy(&s->delimiter, buffer + 8, sizeof(uint32_t));
-  s->trim = buffer[12] != 0;
-  s->marker_len = (uint8_t)buffer[13];
+  unsigned n = 0;
+  s->flags = (uint8_t)buffer[n++];
+  s->pending_bang = buffer[n++] != 0;
+  s->arg_started = buffer[n++] != 0;
+  s->shell = buffer[n++] != 0;
+  s->sub_stage = (uint8_t)buffer[n++];
+  s->quote = (uint8_t)buffer[n++];
+  s->interpolation_depth = (uint8_t)buffer[n++];
+  memcpy(s->interpolation, buffer + n, INTERPOLATION_MAX);
+  n += INTERPOLATION_MAX;
+  s->trim = buffer[n++] != 0;
+  s->marker_len = (uint8_t)buffer[n++];
+  memcpy(&s->delimiter, buffer + n, sizeof(uint32_t));
+  n += (unsigned)sizeof(uint32_t);
   unsigned stored = s->marker_len < MARKER_MAX ? s->marker_len : MARKER_MAX;
-  if (length != STATE_SIZE + stored * sizeof(uint32_t)) {
+  if (length != n + stored * sizeof(uint32_t) || s->interpolation_depth > INTERPOLATION_MAX) {
     reset(s);
     return;
   }
-  memcpy(s->marker, buffer + STATE_SIZE, stored * sizeof(uint32_t));
+  memcpy(s->marker, buffer + n, stored * sizeof(uint32_t));
 }
 
 // Character classes (ASCII only, like Vim's command parser)
@@ -516,6 +533,27 @@ static bool next_line_continues(TSLexer *lexer) {
   return lexer->lookahead == '\\';
 }
 
+// Consumes a string, whose opening quote was already consumed, up to its
+// closing quote. Returns false if it does not end on this line.
+static bool consume_closed_string(TSLexer *lexer, int32_t quote) {
+  while (!at_eol(lexer)) {
+    int32_t c = lexer->lookahead;
+    if (c == '\\' && quote == '"') {
+      consume_escape(lexer);
+      continue;
+    }
+    advance(lexer);
+    if (c == quote) {
+      if (quote == '\'' && lexer->lookahead == '\'') {
+        advance(lexer);
+      } else {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 // Skips a string up to its closing quote or the end of the line.
 static void consume_string(TSLexer *lexer, int32_t quote) {
   while (!at_eol(lexer)) {
@@ -535,185 +573,16 @@ static void consume_string(TSLexer *lexer, int32_t quote) {
   }
 }
 
-// Skips an interpolated string (`$"..."`, `$'...'`), whose `{expr}` parts can
-// contain quotes themselves.
-static void consume_interpolated_string(TSLexer *lexer, int32_t quote) {
-  while (!at_eol(lexer)) {
-    int32_t c = lexer->lookahead;
-    if (c == '\\' && quote == '"') {
-      consume_escape(lexer);
-      continue;
-    }
-    advance(lexer);
-    if (c == quote) {
-      if (quote == '\'' && lexer->lookahead == '\'') {
-        advance(lexer);
-      } else {
-        return;
-      }
-    } else if (c == '{') {
-      if (lexer->lookahead == '{') {
-        advance(lexer);
-        continue;
-      }
-      for (unsigned depth = 1; depth > 0 && !at_eol(lexer);) {
-        c = lexer->lookahead;
-        advance(lexer);
-        if (c == '{') {
-          depth++;
-        } else if (c == '}') {
-          depth--;
-        } else if (c == '\'' || c == '"') {
-          consume_string(lexer, c);
-        }
-      }
-    }
-  }
-}
-
-static bool is_operator_word(const char *word, unsigned len) {
-  return (len == 2 && (memcmp(word, "in", 2) == 0 || memcmp(word, "is", 2) == 0)) ||
-         (len == 5 && memcmp(word, "isnot", 5) == 0);
-}
-
-// Expression arguments. This only finds where they end: at an unquoted `|`
-// (but not `||`) or, for commands taking a single expression, at a `"` that
-// follows an operand.
 typedef enum {
-  EXPR_NONE,        // nothing found; the lookahead may have moved
-  EXPR_FOUND,
-  EXPR_IS_COMMENT,  // an unterminated `"`: the token is marked as the whole comment
-} ExpressionResult;
-
-static ExpressionResult scan_expression(Scanner *s, TSLexer *lexer, bool list) {
-  bool found = false;
-
-  while (!at_eol(lexer)) {
-    int32_t c = lexer->lookahead;
-
-    if (s->quote == '\'' || (s->quote == 0 && c == '\'')) {
-      if (s->quote == 0) {
-        advance(lexer);
-      }
-      s->quote = '\'';
-      while (!at_eol(lexer)) {
-        c = lexer->lookahead;
-        advance(lexer);
-        if (c == '\'') {
-          if (lexer->lookahead == '\'') {
-            advance(lexer);
-          } else {
-            s->quote = 0;
-            break;
-          }
-        }
-      }
-    } else if (s->quote == '"' || c == '"') {
-      bool was_open = s->quote != 0 || s->force_string;
-      if (s->quote == 0) {
-        if (!list && s->prev_operand && !s->force_string) {
-          return found ? EXPR_FOUND : EXPR_NONE;  // comment
-        }
-        advance(lexer);
-      }
-      s->force_string = false;
-      s->quote = '"';
-      while (!at_eol(lexer)) {
-        if (lexer->lookahead == '\\') {
-          consume_escape(lexer);
-        } else if (lexer->lookahead == '"') {
-          advance(lexer);
-          s->quote = 0;
-          break;
-        } else {
-          advance(lexer);
-        }
-      }
-      if (s->quote != 0 && !list && !was_open) {
-        // No closing quote: a comment, unless the next line continues it.
-        if (found) {
-          // The token ends before the quote; lex the string on the next call.
-          s->quote = 0;
-          s->force_string = next_line_continues(lexer);
-          return EXPR_FOUND;
-        }
-        lexer->mark_end(lexer);
-        if (!next_line_continues(lexer)) {
-          s->quote = 0;
-          return EXPR_IS_COMMENT;
-        }
-        s->prev_operand = true;
-        return EXPR_FOUND;
-      }
-    } else if (c == '|') {
-      advance(lexer);
-      if (lexer->lookahead != '|') {
-        return found ? EXPR_FOUND : EXPR_NONE;  // next command
-      }
-      advance(lexer);
-      s->prev_operand = false;
-      lexer->mark_end(lexer);
-      found = true;
-      continue;
-    } else if (is_blank(c)) {
-      advance(lexer);
-      continue;
-    } else if (c == '@') {
-      advance(lexer);
-      if (!at_eol(lexer) && !is_blank(lexer->lookahead)) {
-        advance(lexer);  // register name, possibly `"`
-      }
-    } else if (c == '=' && (s->flags & CMD_FLAG_HEREDOC)) {
-      advance(lexer);
-      if (lexer->lookahead == '<') {
-        advance(lexer);
-        if (lexer->lookahead == '<') {
-          return found ? EXPR_FOUND : EXPR_NONE;  // `=<<`: the token ends before it
-        }
-      }
-      s->prev_operand = false;
-      lexer->mark_end(lexer);
-      found = true;
-      continue;
-    } else if (c == '$') {
-      advance(lexer);
-      c = lexer->lookahead;
-      if (c == '"' || c == '\'') {
-        advance(lexer);
-        consume_interpolated_string(lexer, c);
-      }
-    } else if (is_alpha(c) || c == '_') {
-      char word[8] = {0};
-      unsigned len = 0;
-      while (is_alnum(lexer->lookahead) || lexer->lookahead == '_') {
-        if (len < sizeof(word) - 1) {
-          word[len] = (char)lexer->lookahead;
-        }
-        len++;
-        advance(lexer);
-      }
-      s->prev_operand = !is_operator_word(word, len);
-      lexer->mark_end(lexer);
-      found = true;
-      continue;
-    } else {
-      advance(lexer);
-      s->prev_operand = is_digit(c) || c == ')' || c == ']' || c == '}';
-      lexer->mark_end(lexer);
-      found = true;
-      continue;
-    }
-    s->prev_operand = true;
-    lexer->mark_end(lexer);
-    found = true;
-  }
-  return found ? EXPR_FOUND : EXPR_NONE;
-}
+  ARGS_NONE,
+  ARGS_FOUND,
+  ARGS_ARE_COMMENT,  // an unterminated `"`: the token is marked as the whole comment
+} ArgumentsResult;
 
 // Arguments of a user command: up to a `|` or `"` that is not in a string.
 // A `"` at the start of a word without a closing quote on the line starts a
 // comment.
-static ExpressionResult scan_user_arguments(TSLexer *lexer) {
+static ArgumentsResult scan_user_arguments(TSLexer *lexer) {
   bool found = false;
   int32_t prev = 0;
 
@@ -743,10 +612,10 @@ static ExpressionResult scan_user_arguments(TSLexer *lexer) {
       }
       if (!closed && (prev == 0 || is_blank(prev))) {
         if (found) {
-          return EXPR_FOUND;  // the token ends before the comment
+          return ARGS_FOUND;  // the token ends before the comment
         }
         lexer->mark_end(lexer);
-        return EXPR_IS_COMMENT;
+        return ARGS_ARE_COMMENT;
       }
     } else {
       advance(lexer);
@@ -755,7 +624,7 @@ static ExpressionResult scan_user_arguments(TSLexer *lexer) {
     lexer->mark_end(lexer);
     found = true;
   }
-  return found ? EXPR_FOUND : EXPR_NONE;
+  return found ? ARGS_FOUND : ARGS_NONE;
 }
 
 // `:s{delim}pattern{delim}replacement{delim}flags`
@@ -936,6 +805,85 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
   }
   s->pending_bang = false;
 
+  // Tokens for which blanks matter come first.
+  if (valid[FIELD_DOT] && lexer->lookahead == '.') {
+    // `dict.key`, as opposed to concatenation, has no blanks around the dot.
+    advance(lexer);
+    lexer->mark_end(lexer);
+    int32_t first = lexer->lookahead;
+    if (!is_alnum(first) && first != '_') {
+      return false;
+    }
+    advance(lexer);
+    if (lexer->lookahead == ':' && strchr("bwtglsav", (int)first) != NULL) {
+      return false;  // `a.s:b` concatenates with a scoped variable
+    }
+    lexer->result_symbol = FIELD_DOT;
+    return true;
+  }
+  if (valid[IMMEDIATE_STRING] && lexer->lookahead == '\'') {
+    // `v:lua.require'module'`
+    advance(lexer);
+    consume_string(lexer, '\'');
+    lexer->result_symbol = IMMEDIATE_STRING;
+    return true;
+  }
+  if (valid[STRING_MIDDLE] || valid[STRING_CLOSE]) {
+    if (at_eol(lexer) || s->quote == 0) {
+      return false;
+    }
+    if (consume_closed_string(lexer, s->quote)) {
+      s->quote = 0;
+      lexer->result_symbol = STRING_CLOSE;
+      return valid[STRING_CLOSE];
+    }
+    lexer->result_symbol = STRING_MIDDLE;
+    return valid[STRING_MIDDLE];
+  }
+  if (valid[INTERPOLATION_CONTENT] || valid[INTERPOLATION_END]) {
+    if (at_eol(lexer) || s->interpolation_depth == 0) {
+      return false;
+    }
+    int32_t quote = s->interpolation[s->interpolation_depth - 1];
+    bool found = false;
+    while (!at_eol(lexer)) {
+      int32_t c = lexer->lookahead;
+      if (c == '\\' && quote == '"') {
+        consume_escape(lexer);
+      } else if (c == quote) {
+        if (found) {
+          break;
+        }
+        advance(lexer);
+        if (quote == '\'' && lexer->lookahead == '\'') {
+          advance(lexer);  // a doubled quote is text
+        } else {
+          s->interpolation_depth--;
+          lexer->result_symbol = INTERPOLATION_END;
+          return valid[INTERPOLATION_END];
+        }
+      } else if (c == '{' || c == '}') {
+        lexer->mark_end(lexer);
+        advance(lexer);
+        if (lexer->lookahead != c) {
+          if (found) {
+            lexer->result_symbol = INTERPOLATION_CONTENT;
+            return valid[INTERPOLATION_CONTENT];  // the token ends before the brace
+          }
+          return false;
+        }
+        advance(lexer);  // a doubled brace is text
+      } else {
+        advance(lexer);
+      }
+      found = true;
+      lexer->mark_end(lexer);
+    }
+    lexer->mark_end(lexer);
+    lexer->result_symbol = INTERPOLATION_CONTENT;
+    return found && valid[INTERPOLATION_CONTENT];
+  }
+
   // Pattern bodies start right after the delimiter, blanks included.
   if (valid[PATTERN] || valid[PATTERN_CLOSE]) {
     if (at_eol(lexer)) {
@@ -1079,39 +1027,82 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
     return true;
   }
 
-  bool consumed = false;
-  if (valid[HEREDOC_OPEN]) {
-    if (valid[ARG_LINE] && c == '<') {
+  if (valid[HEREDOC_OPEN] && (c == '<' || c == '=')) {
+    // `:lua << EOF` or `:let x =<< EOF`
+    if (c == '=') {
       advance(lexer);
-      if (lexer->lookahead == '<') {
-        advance(lexer);
-        lexer->result_symbol = HEREDOC_OPEN;
-        return true;
-      }
-      consumed = true;  // not a heredoc: an ordinary argument starting with `<`
-    } else if ((s->flags & CMD_FLAG_HEREDOC) && c == '=') {
-      advance(lexer);
-      if (lexer->lookahead == '<') {
-        advance(lexer);
-        if (lexer->lookahead == '<') {
-          advance(lexer);
-          lexer->result_symbol = HEREDOC_OPEN;
-          return true;
-        }
-      }
-      consumed = true;
-      c = 0;
-      lexer->mark_end(lexer);
     }
+    bool heredoc = lexer->lookahead == '<';
+    if (heredoc) {
+      advance(lexer);
+      heredoc = lexer->lookahead == '<';
+    }
+    if (heredoc) {
+      advance(lexer);
+      lexer->result_symbol = HEREDOC_OPEN;
+      return true;
+    }
+    if (!valid[ARG_LINE]) {
+      return false;
+    }
+    // Not a heredoc: an ordinary argument starting with `<`, lexed below.
+  }
+
+  // Expressions
+  if ((c == '"' || c == '\'') && (valid[STRING] || valid[STRING_OPEN])) {
+    advance(lexer);
+    if (consume_closed_string(lexer, c)) {
+      lexer->result_symbol = STRING;
+      return true;
+    }
+    // No closing quote on this line: the string continues on the next one,
+    // or this is a comment.
+    lexer->mark_end(lexer);
+    if (valid[STRING_OPEN] && next_line_continues(lexer)) {
+      s->quote = (uint8_t)c;
+      lexer->result_symbol = STRING_OPEN;
+      return true;
+    }
+    lexer->result_symbol = c == '"' && valid[COMMENT] ? COMMENT : STRING;
+    return true;
+  }
+  if (c == '$' && valid[INTERPOLATION_START]) {
+    advance(lexer);
+    c = lexer->lookahead;
+    if ((c != '"' && c != '\'') || s->interpolation_depth >= INTERPOLATION_MAX) {
+      return false;
+    }
+    advance(lexer);
+    s->interpolation[s->interpolation_depth++] = (uint8_t)c;
+    lexer->result_symbol = INTERPOLATION_START;
+    return true;
+  }
+  if (c == '{' && valid[LAMBDA_OPEN]) {
+    // A lambda if a parameter list and an arrow follow: `{a, b -> a + b}`
+    advance(lexer);
+    lexer->mark_end(lexer);
+    while (is_alnum(lexer->lookahead) || lexer->lookahead == '_' || lexer->lookahead == ',' ||
+           lexer->lookahead == '.' || lexer->lookahead == ' ' || lexer->lookahead == '\t') {
+      advance(lexer);
+    }
+    if (lexer->lookahead != '-') {
+      return false;
+    }
+    advance(lexer);
+    if (lexer->lookahead != '>') {
+      return false;
+    }
+    lexer->result_symbol = LAMBDA_OPEN;
+    return true;
   }
 
   if (valid[ARG_USER]) {
-    ExpressionResult result = scan_user_arguments(lexer);
-    if (result == EXPR_FOUND) {
+    ArgumentsResult result = scan_user_arguments(lexer);
+    if (result == ARGS_FOUND) {
       lexer->result_symbol = ARG_USER;
       return true;
     }
-    if (result == EXPR_IS_COMMENT && valid[COMMENT]) {
+    if (result == ARGS_ARE_COMMENT && valid[COMMENT]) {
       lexer->result_symbol = COMMENT;
       return true;
     }
@@ -1141,22 +1132,6 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
       }
       s->arg_started = true;
       return true;
-    }
-  } else if (valid[ARG_EXPR] || valid[ARG_EXPR_LIST]) {
-    bool list = valid[ARG_EXPR_LIST];
-    bool at_comment = c == '"' && !list && s->prev_operand && s->quote == 0 && !s->force_string;
-    if (!at_comment) {
-      ExpressionResult result = scan_expression(s, lexer, list);
-      if (result == EXPR_FOUND || (consumed && result == EXPR_NONE)) {
-        s->arg_started = true;
-        lexer->result_symbol = list ? ARG_EXPR_LIST : ARG_EXPR;
-        return true;
-      }
-      if (result == EXPR_IS_COMMENT && valid[COMMENT]) {
-        lexer->result_symbol = COMMENT;
-        return true;
-      }
-      return false;
     }
   }
 

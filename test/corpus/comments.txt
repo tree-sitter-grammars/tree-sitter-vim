@@ -49,7 +49,8 @@ echo "a" "b"
     (arguments))
   (command
     (command_name)
-    (arguments)))
+    (string_literal)
+    (string_literal)))
 
 ================================================================================
 Comment after an expression
@@ -63,17 +64,22 @@ return " comment
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
+  (let_statement
     (command_name)
-    (arguments))
+    (identifier)
+    (integer_literal))
   (comment)
   (command
     (command_name)
-    (arguments))
+    (call_expression
+      (identifier)
+      (string_literal)))
   (comment)
   (command
     (command_name)
-    (arguments))
+    (binary_operation
+      (identifier)
+      (string_literal)))
   (comment)
   (command
     (command_name))
@@ -92,24 +98,37 @@ let z = $"a {b["k"]} c" " comment
 --------------------------------------------------------------------------------
 
 (script_file
+  (let_statement
+    (command_name)
+    (identifier)
+    (binary_operation
+      (string_literal)
+      (string_literal)))
+  (let_statement
+    (command_name)
+    (identifier)
+    (binary_operation
+      (identifier)
+      (identifier)))
   (command
     (command_name)
-    (arguments))
+    (string_literal))
   (command
     (command_name)
-    (arguments))
-  (command
+    (identifier)
+    (string_literal))
+  (let_statement
     (command_name)
-    (arguments))
-  (command
+    (register)
+    (integer_literal))
+  (let_statement
     (command_name)
-    (arguments))
-  (command
-    (command_name)
-    (arguments))
-  (command
-    (command_name)
-    (arguments))
+    (identifier)
+    (interpolated_string
+      (interpolation
+        (index_expression
+          (identifier)
+          (string_literal)))))
   (comment))
 
 ================================================================================

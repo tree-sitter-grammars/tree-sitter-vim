@@ -29,8 +29,11 @@ const CLASSES = [
   "BAR_COMMENT", // raw arguments, ended by `|` or `"`
   "BAR", // raw arguments, ended by `|`
   "LINE", // raw arguments up to the end of the line
-  "EXPR", // one expression (or names): `"` after an operand is a comment
-  "EXPR_LIST", // several expressions: `"` always starts a string
+  "EXPR", // one expression
+  "EXPR_LIST", // several expressions
+  "LET", // an assignment
+  "FOR", // {var} in {expr}
+  "FUNCTION", // a function declaration
   "SUBSTITUTE", // {delim}pattern{delim}replacement{delim}flags, then `|` or `"`
   "DO", // arguments are a command sequence
   "GLOBAL", // {delim}pattern{delim} followed by a command sequence
@@ -45,12 +48,17 @@ const CLASSES = [
 
 const CLASS_OVERRIDES = {
   EXPR: [
-    "if", "elseif", "while", "for", "return", "throw", "call", "eval", "let",
-    "const", "unlet", "lockvar", "unlockvar", "defer", "delfunction",
-    "function", "caddexpr", "cexpr", "cgetexpr", "laddexpr", "lexpr",
+    "if", "elseif", "while", "return", "throw", "call", "eval", "defer",
+    "delfunction", "caddexpr", "cexpr", "cgetexpr", "laddexpr", "lexpr",
     "lgetexpr",
   ],
-  EXPR_LIST: ["echo", "echon", "echomsg", "echoerr", "execute"],
+  EXPR_LIST: [
+    "echo", "echon", "echomsg", "echoerr", "execute", "unlet", "lockvar",
+    "unlockvar",
+  ],
+  LET: ["let", "const"],
+  FOR: ["for"],
+  FUNCTION: ["function"],
   SUBSTITUTE: ["substitute", "smagic", "snomagic", "&", "~"],
   DO: [
     "argdo", "bufdo", "cdo", "cfdo", "ldo", "lfdo", "tabdo", "windo",
@@ -73,12 +81,10 @@ const FLAGS = {
   REGISTER: 8, // a leading `"` is a register name, not a comment
   SHELL: 16, // arguments starting with `!` are a shell command up to the end of the line
   SHELL_BANG: 32, // so are all arguments after a bang (`:r!cmd`)
-  HEREDOC: 64, // `=<<` starts a heredoc
 };
 const GREP_PATTERN = ["vimgrep", "vimgrepadd", "lvimgrep", "lvimgrepadd"];
 const REGISTER = ["@", "redir"];
 const SHELL = ["read", "write"];
-const HEREDOC = ["let", "const"];
 
 function parseCommands(text) {
   const commands = [];
@@ -118,7 +124,7 @@ for (const [cls, names] of Object.entries(CLASS_OVERRIDES)) {
   for (const name of names) overrides.set(name, cls);
 }
 const known = new Set(commands.map((c) => c.name));
-for (const name of [...overrides.keys(), ...GREP_PATTERN, ...REGISTER, ...SHELL, ...HEREDOC]) {
+for (const name of [...overrides.keys(), ...GREP_PATTERN, ...REGISTER, ...SHELL]) {
   if (!known.has(name)) throw new Error(`override for unknown command: ${name}`);
 }
 const modifierNames = new Set(modifiers.map((m) => m.name));
@@ -139,7 +145,6 @@ function flagsOf({ name, flags }) {
   if (REGISTER.includes(name)) out.push("REGISTER");
   if (SHELL.includes(name)) out.push("SHELL");
   if (name === "read") out.push("SHELL_BANG");
-  if (HEREDOC.includes(name)) out.push("HEREDOC");
   return out;
 }
 

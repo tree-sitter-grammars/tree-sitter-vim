@@ -25,7 +25,7 @@ g//d
       (arguments))
     (command
       (command_name)
-      (arguments)))
+      (integer_literal)))
   (command
     (command_name)
     (pattern)
@@ -92,7 +92,7 @@ s g 3
     (arguments))
   (command
     (command_name)
-    (arguments))
+    (integer_literal))
   (command
     (command_name)
     (arguments))
