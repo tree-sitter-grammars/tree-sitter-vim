@@ -43,7 +43,7 @@ jobs:
       - name: Measure against the Neovim runtime
         run: >-
           node scripts/metrics.js
-          --max-error-files 65 --max-error-lines 0.5
+          --max-error-files 5 --max-error-lines 0.05
           .tests/neovim/runtime
 
   query:

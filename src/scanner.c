@@ -39,8 +39,18 @@ enum TokenType {
   PATTERN_CLOSE,
   FILTER_PATTERN,
   VIM9_DEFINITION,
+  HEREDOC_OPEN,
+  HEREDOC_PARAMETER,
+  HEREDOC_MARKER,
+  BLOCK_NEWLINE,
+  HEREDOC_BODY,
+  HEREDOC_END,
+  KEYMAP_BODY,
   ERROR_SENTINEL,
 };
+
+// Longer heredoc markers are compared by their first characters and length.
+#define MARKER_MAX 32
 
 enum SubstituteStage {
   SUB_START,
@@ -59,9 +69,12 @@ typedef struct {
   bool shell;            // arguments are a shell command
   bool force_string;     // the next `"` starts a string continued on the next line
   uint32_t delimiter;    // current pattern delimiter
+  bool trim;             // the heredoc end marker may be indented
+  uint8_t marker_len;    // 0: not in a heredoc
+  uint32_t marker[MARKER_MAX];
 } Scanner;
 
-#define STATE_SIZE 12
+#define STATE_SIZE 14
 
 static inline void reset(Scanner *s) { memset(s, 0, sizeof(*s)); }
 
@@ -80,14 +93,18 @@ unsigned tree_sitter_vim_external_scanner_serialize(void *payload, char *buffer)
   buffer[6] = (char)s->shell;
   buffer[7] = (char)s->force_string;
   memcpy(buffer + 8, &s->delimiter, sizeof(uint32_t));
-  return STATE_SIZE;
+  buffer[12] = (char)s->trim;
+  buffer[13] = (char)s->marker_len;
+  unsigned stored = s->marker_len < MARKER_MAX ? s->marker_len : MARKER_MAX;
+  memcpy(buffer + STATE_SIZE, s->marker, stored * sizeof(uint32_t));
+  return STATE_SIZE + stored * (unsigned)sizeof(uint32_t);
 }
 
 void tree_sitter_vim_external_scanner_deserialize(void *payload, const char *buffer,
                                                   unsigned length) {
   Scanner *s = (Scanner *)payload;
   reset(s);
-  if (length != STATE_SIZE) {
+  if (length < STATE_SIZE) {
     return;
   }
   s->flags = (uint8_t)buffer[0];
@@ -99,6 +116,14 @@ void tree_sitter_vim_external_scanner_deserialize(void *payload, const char *buf
   s->shell = buffer[6] != 0;
   s->force_string = buffer[7] != 0;
   memcpy(&s->delimiter, buffer + 8, sizeof(uint32_t));
+  s->trim = buffer[12] != 0;
+  s->marker_len = (uint8_t)buffer[13];
+  unsigned stored = s->marker_len < MARKER_MAX ? s->marker_len : MARKER_MAX;
+  if (length != STATE_SIZE + stored * sizeof(uint32_t)) {
+    reset(s);
+    return;
+  }
+  memcpy(s->marker, buffer + STATE_SIZE, stored * sizeof(uint32_t));
 }
 
 // Character classes (ASCII only, like Vim's command parser)
@@ -607,6 +632,18 @@ static ExpressionResult scan_expression(Scanner *s, TSLexer *lexer, bool list) {
       if (!at_eol(lexer) && !is_blank(lexer->lookahead)) {
         advance(lexer);  // register name, possibly `"`
       }
+    } else if (c == '=' && (s->flags & CMD_FLAG_HEREDOC)) {
+      advance(lexer);
+      if (lexer->lookahead == '<') {
+        advance(lexer);
+        if (lexer->lookahead == '<') {
+          return found ? EXPR_FOUND : EXPR_NONE;  // `=<<`: the token ends before it
+        }
+      }
+      s->prev_operand = false;
+      lexer->mark_end(lexer);
+      found = true;
+      continue;
     } else if (c == '$') {
       advance(lexer);
       c = lexer->lookahead;
@@ -726,6 +763,85 @@ static bool scan_pattern(Scanner *s, TSLexer *lexer) {
   return found;
 }
 
+// Heredocs, see `heredoc_get()`.
+
+// Consumes the end marker if the rest of the line is exactly that.
+static bool consume_end_marker(const Scanner *s, TSLexer *lexer) {
+  unsigned stored = s->marker_len < MARKER_MAX ? s->marker_len : MARKER_MAX;
+  unsigned len = 0;
+  while (!at_eol(lexer) && !is_blank(lexer->lookahead)) {
+    if (len < stored && (uint32_t)lexer->lookahead != s->marker[len]) {
+      return false;
+    }
+    len++;
+    advance(lexer);
+  }
+  if (len != s->marker_len) {
+    return false;
+  }
+  lexer->mark_end(lexer);
+  while (is_blank(lexer->lookahead)) {
+    advance(lexer);
+  }
+  return at_eol(lexer);
+}
+
+typedef enum {
+  HEREDOC_NONE,
+  HEREDOC_FOUND_BODY,
+  HEREDOC_FOUND_END,  // no body: the token is the end marker
+} HeredocResult;
+
+// All lines up to the one with the end marker.
+static HeredocResult scan_heredoc_body(const Scanner *s, TSLexer *lexer) {
+  bool found = false;
+  for (;;) {
+    lexer->mark_end(lexer);
+    if (lexer->eof(lexer)) {
+      return found ? HEREDOC_FOUND_BODY : HEREDOC_NONE;
+    }
+    if (s->trim) {
+      while (is_blank(lexer->lookahead)) {
+        advance(lexer);
+      }
+    }
+    // Checking for the end marker moves the end of the token; put it back.
+    bool is_end = false;
+    {
+      unsigned stored = s->marker_len < MARKER_MAX ? s->marker_len : MARKER_MAX;
+      unsigned len = 0;
+      bool matches = true;
+      while (!at_eol(lexer) && !is_blank(lexer->lookahead)) {
+        if (len < stored && (uint32_t)lexer->lookahead != s->marker[len]) {
+          matches = false;
+          break;
+        }
+        len++;
+        advance(lexer);
+      }
+      if (matches && len == s->marker_len) {
+        if (!found) {
+          lexer->mark_end(lexer);  // moved again below if this is not the end
+        }
+        while (is_blank(lexer->lookahead)) {
+          advance(lexer);
+        }
+        is_end = at_eol(lexer);
+      }
+    }
+    if (is_end) {
+      return found ? HEREDOC_FOUND_BODY : HEREDOC_FOUND_END;
+    }
+    while (!at_eol(lexer)) {
+      advance(lexer);
+    }
+    if (!lexer->eof(lexer)) {
+      advance(lexer);
+    }
+    found = true;
+  }
+}
+
 static bool is_pattern_delimiter(int32_t c) {
   return c != 0 && !is_alnum(c) && !is_blank(c) && c != '\n' && c != '\\' && c != '"' && c != '|';
 }
@@ -768,7 +884,54 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
     return false;
   }
 
+  // Block contents are not Vimscript, so they come before anything else.
+  if (valid[HEREDOC_BODY] || valid[HEREDOC_END]) {
+    if (valid[HEREDOC_BODY]) {
+      HeredocResult result = scan_heredoc_body(s, lexer);
+      if (result == HEREDOC_FOUND_BODY) {
+        lexer->result_symbol = HEREDOC_BODY;
+        return true;
+      }
+      if (result == HEREDOC_FOUND_END && valid[HEREDOC_END]) {
+        s->marker_len = 0;
+        s->trim = false;
+        lexer->result_symbol = HEREDOC_END;
+        return true;
+      }
+      return false;
+    }
+    if (s->trim) {
+      skip_blanks(lexer);
+    }
+    if (!consume_end_marker(s, lexer)) {
+      return false;
+    }
+    s->marker_len = 0;
+    s->trim = false;
+    lexer->result_symbol = HEREDOC_END;
+    return true;
+  }
+  if (valid[KEYMAP_BODY]) {
+    if (lexer->eof(lexer)) {
+      return false;
+    }
+    while (!lexer->eof(lexer)) {
+      advance(lexer);
+    }
+    lexer->result_symbol = KEYMAP_BODY;
+    return true;
+  }
+
   skip_blanks(lexer);
+  if (valid[BLOCK_NEWLINE] && lexer->lookahead == '\n') {
+    advance(lexer);
+    if (s->marker_len == 0) {
+      s->marker[0] = '.';  // `:lua <<` without a marker ends at a dot
+      s->marker_len = 1;
+    }
+    lexer->result_symbol = BLOCK_NEWLINE;
+    return true;
+  }
   // A leading colon is ignored wherever a command can start.
   if (valid[NAME_BASE]) {
     while (lexer->lookahead == ':' || is_blank(lexer->lookahead)) {
@@ -806,6 +969,70 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
     return true;
   }
 
+  if (valid[HEREDOC_PARAMETER] || valid[HEREDOC_MARKER]) {
+    if (c == '"' && valid[COMMENT] && !valid[HEREDOC_PARAMETER]) {
+      consume_line(lexer);
+      lexer->result_symbol = COMMENT;
+      return true;
+    }
+    uint32_t word[MARKER_MAX] = {0};
+    unsigned len = 0;
+    while (!at_eol(lexer) && !is_blank(lexer->lookahead)) {
+      if (len < MARKER_MAX) {
+        word[len] = (uint32_t)lexer->lookahead;
+      }
+      len++;
+      advance(lexer);
+    }
+    lexer->mark_end(lexer);
+    bool is_trim = len == 4 && word[0] == 't' && word[1] == 'r' && word[2] == 'i' && word[3] == 'm';
+    bool is_eval = len == 4 && word[0] == 'e' && word[1] == 'v' && word[2] == 'a' && word[3] == 'l';
+    if (valid[HEREDOC_PARAMETER] && (is_trim || is_eval)) {
+      // A parameter only if something follows; otherwise it is the marker.
+      while (is_blank(lexer->lookahead)) {
+        advance(lexer);
+      }
+      if (!at_eol(lexer)) {
+        s->trim = s->trim || is_trim;
+        lexer->result_symbol = HEREDOC_PARAMETER;
+        return true;
+      }
+    }
+    if (!valid[HEREDOC_MARKER] || len > UINT8_MAX) {
+      return false;
+    }
+    memcpy(s->marker, word, sizeof(word));
+    s->marker_len = (uint8_t)len;
+    lexer->result_symbol = HEREDOC_MARKER;
+    return true;
+  }
+
+  bool consumed = false;
+  if (valid[HEREDOC_OPEN]) {
+    if (valid[ARG_LINE] && c == '<') {
+      advance(lexer);
+      if (lexer->lookahead == '<') {
+        advance(lexer);
+        lexer->result_symbol = HEREDOC_OPEN;
+        return true;
+      }
+      consumed = true;  // not a heredoc: an ordinary argument starting with `<`
+    } else if ((s->flags & CMD_FLAG_HEREDOC) && c == '=') {
+      advance(lexer);
+      if (lexer->lookahead == '<') {
+        advance(lexer);
+        if (lexer->lookahead == '<') {
+          advance(lexer);
+          lexer->result_symbol = HEREDOC_OPEN;
+          return true;
+        }
+      }
+      consumed = true;
+      c = 0;
+      lexer->mark_end(lexer);
+    }
+  }
+
   if (valid[ARG_LINE]) {
     scan_raw(s, lexer, false, false);
     s->arg_started = true;
@@ -835,7 +1062,7 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
     bool at_comment = c == '"' && !list && s->prev_operand && s->quote == 0 && !s->force_string;
     if (!at_comment) {
       ExpressionResult result = scan_expression(s, lexer, list);
-      if (result == EXPR_FOUND) {
+      if (result == EXPR_FOUND || (consumed && result == EXPR_NONE)) {
         s->arg_started = true;
         lexer->result_symbol = list ? ARG_EXPR_LIST : ARG_EXPR;
         return true;

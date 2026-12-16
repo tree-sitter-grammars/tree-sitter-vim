@@ -25,6 +25,8 @@ export default grammar({
     $._name_global,
     $._name_modifier,
     $._name_filter,
+    $._name_script,
+    $._name_keymap,
     $._name_user,
     $._name_unknown,
     // Arguments
@@ -39,6 +41,13 @@ export default grammar({
     $._pattern_close,
     $._filter_pattern,
     $.vim9_definition,
+    $._heredoc_open,
+    $._heredoc_parameter,
+    $._heredoc_marker,
+    $._block_newline,
+    $._heredoc_body,
+    $._heredoc_end,
+    $.keymap_body,
     $._error_sentinel,
   ],
 
@@ -93,9 +102,24 @@ export default grammar({
         command($, $._name_bar_comment, args($, $._arg_bar_comment)),
         command($, $._name_bar, args($, $._arg_bar)),
         command($, $._name_line, args($, $._arg_line)),
-        command($, $._name_expr, args($, $._arg_expr)),
+        command(
+          $,
+          $._name_expr,
+          choice(
+            args($, $._arg_expr),
+            seq(optional(args($, $._arg_expr)), $.heredoc),
+          ),
+        ),
         command($, $._name_expr_list, args($, $._arg_expr_list)),
         command($, $._name_substitute, args($, $._arg_substitute)),
+        // :h :lua-heredoc, :h script-here
+        command($, $._name_script, choice(args($, $._arg_line), $.heredoc)),
+        // :h :loadkeymap
+        command(
+          $,
+          $._name_keymap,
+          seq($._block_newline, optional($.keymap_body)),
+        ),
         // :h :windo etc.: the rest of the line is a command sequence
         command($, $._name_do, $._commands),
         // :h :global
@@ -120,6 +144,19 @@ export default grammar({
     range_statement: ($) => seq(optional($._modifiers), field("range", $.range)),
 
     pattern: ($) => repeat1($._pattern),
+
+    // :h :let-heredoc
+    // The body is not Vimscript: line continuations do not apply in it.
+    heredoc: ($) =>
+      seq(
+        $._heredoc_open,
+        repeat(alias($._heredoc_parameter, $.parameter)),
+        optional(alias($._heredoc_marker, $.marker_definition)),
+        optional($.comment),
+        $._block_newline,
+        optional(alias($._heredoc_body, $.body)),
+        alias($._heredoc_end, $.endmarker),
+      ),
   },
 });
 

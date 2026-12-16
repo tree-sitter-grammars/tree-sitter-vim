@@ -36,6 +36,8 @@ const CLASSES = [
   "GLOBAL", // {delim}pattern{delim} followed by a command sequence
   "MODIFIER", // followed by another command
   "FILTER", // modifier taking a pattern
+  "SCRIPT", // a line of another language, or a heredoc
+  "KEYMAP", // the rest of the file is a keymap table
   "USER", // user-defined command
   "UNKNOWN", // lowercase word that is not a command
 ];
@@ -54,6 +56,11 @@ const CLASS_OVERRIDES = {
     "folddoopen", "folddoclosed", "debug",
   ],
   GLOBAL: ["global", "vglobal"],
+  SCRIPT: [
+    "lua", "perl", "python", "python3", "py3", "pythonx", "pyx", "ruby",
+    "mzscheme", "tcl",
+  ],
+  KEYMAP: ["loadkeymap"],
 };
 
 // Flags the scanner needs beyond the class.
@@ -64,10 +71,12 @@ const FLAGS = {
   REGISTER: 8, // a leading `"` is a register name, not a comment
   SHELL: 16, // arguments starting with `!` are a shell command up to the end of the line
   SHELL_BANG: 32, // so are all arguments after a bang (`:r!cmd`)
+  HEREDOC: 64, // `=<<` starts a heredoc
 };
 const GREP_PATTERN = ["vimgrep", "vimgrepadd", "lvimgrep", "lvimgrepadd"];
 const REGISTER = ["@", "redir"];
 const SHELL = ["read", "write"];
+const HEREDOC = ["let", "const"];
 
 function parseCommands(text) {
   const commands = [];
@@ -107,7 +116,7 @@ for (const [cls, names] of Object.entries(CLASS_OVERRIDES)) {
   for (const name of names) overrides.set(name, cls);
 }
 const known = new Set(commands.map((c) => c.name));
-for (const name of [...overrides.keys(), ...GREP_PATTERN, ...REGISTER, ...SHELL]) {
+for (const name of [...overrides.keys(), ...GREP_PATTERN, ...REGISTER, ...SHELL, ...HEREDOC]) {
   if (!known.has(name)) throw new Error(`override for unknown command: ${name}`);
 }
 const modifierNames = new Set(modifiers.map((m) => m.name));
@@ -128,6 +137,7 @@ function flagsOf({ name, flags }) {
   if (REGISTER.includes(name)) out.push("REGISTER");
   if (SHELL.includes(name)) out.push("SHELL");
   if (name === "read") out.push("SHELL_BANG");
+  if (HEREDOC.includes(name)) out.push("HEREDOC");
   return out;
 }
 
