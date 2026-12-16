@@ -1,34 +1,41 @@
 ================================================================================
-Colorscheme alone
+Vim9 function is opaque
 ================================================================================
 
-colorscheme
+if 1
+  def! g:Foo(x: number): string
+    # comment
+    var y: list<string> = []
+    return "a"
+  enddef
+endif
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (colorscheme_statement))
+  (command
+    (command_name)
+    (arguments))
+  (vim9_definition)
+  (command
+    (command_name)))
 
 ================================================================================
-Colorscheme named
+Nested and unterminated
 ================================================================================
 
-colorscheme kanagawa
+def Outer()
+  def Inner()
+  enddef
+enddef
+redraw
+def Open()
+  echo 1
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (colorscheme_statement
-    (name)))
-
-================================================================================
-Colorscheme weird
-================================================================================
-
-colorscheme kana_{}.gawa
-
---------------------------------------------------------------------------------
-
-(script_file
-  (colorscheme_statement
-    (name)))
+  (vim9_definition)
+  (command
+    (command_name))
+  (vim9_definition))

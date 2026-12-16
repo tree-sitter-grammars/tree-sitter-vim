@@ -1,122 +1,154 @@
 ================================================================================
-Basic comment
+Comment line
 ================================================================================
 
-" Hello
+" a comment
+  " indented
 
 --------------------------------------------------------------------------------
 
 (script_file
+  (comment)
   (comment))
 
 ================================================================================
-Comment after statement
+Trailing comment
 ================================================================================
 
-echo "bar" " Hello
+redraw " comment
+set tw=78 " comment "with" quotes
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (echo_statement
-    (string_literal))
+  (command
+    (command_name))
+  (comment)
+  (command
+    (command_name)
+    (arguments))
   (comment))
 
 ================================================================================
-Comment with inner quotes
+Not a comment for commands that take the quote
 ================================================================================
 
-" 'hello'
+normal! "ayy
+nnoremap x "ayy
+echo "a" "b"
 
 --------------------------------------------------------------------------------
 
 (script_file
+  (command
+    (command_name)
+    (bang)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments)))
+
+================================================================================
+Comment after an expression
+================================================================================
+
+let x = 1 " comment
+call Foo("a") " comment "quoted"
+if x == "a" " comment
+return " comment
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (arguments))
+  (comment)
+  (command
+    (command_name)
+    (arguments))
+  (comment)
+  (command
+    (command_name)
+    (arguments))
+  (comment)
+  (command
+    (command_name))
   (comment))
 
 ================================================================================
-Comment with inner double quotes
+Strings in expressions
 ================================================================================
 
-" "hello"
+let x = "a | b" . 'c " d'
+let y = a || b | echo "x|y"
+for c in "abc"
+let @" = 1
+let z = $"a {b["k"]} c" " comment
 
 --------------------------------------------------------------------------------
 
 (script_file
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
   (comment))
 
 ================================================================================
-Set then comment
+Escaped quote
 ================================================================================
 
-set foobar " comment
+set commentstring=\"%s
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (set_statement
-    (set_item
-      (option_name)))
+  (command
+    (command_name)
+    (arguments)))
+
+================================================================================
+Comment after a bar
+================================================================================
+
+redraw | " comment
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name))
   (comment))
 
 ================================================================================
-Line continuation comments
+Shebang
 ================================================================================
 
-echo
-"\ comment
-\ "hello, world"
-
-func foo(
-  "\ a ludicrously long but necessary description that won't fit
-  \ first_argument_with_a_long_name,
-  "\ another ludicrously long but necessary description that won't fit
-  \ second_argument_with_a_long_name)
-  "\ if you don't include this the function will run even after an error
-  \ abort
-  return first_argument_with_a_long_name + second_argument_with_a_long_name
-endfunc
-
-let x =<< END
-"\ this is not a comment
-END
-
-let array = [
-    "\ first entry comment
-    \ 'first',
-    "\ second entry comment
-    \ 'second',
-    \ ]
+#!/usr/bin/env nvim -S
+# 1
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (echo_statement
-    (line_continuation_comment)
-    (string_literal))
-  (function_definition
-    (function_declaration
-      name: (identifier)
-      parameters: (parameters
-        (line_continuation_comment)
-        (identifier)
-        (line_continuation_comment)
-        (identifier)))
-    (line_continuation_comment)
-    (body
-      (return_statement
-        (binary_operation
-          left: (identifier)
-          right: (identifier)))))
-  (let_statement
-    (identifier)
-    (heredoc
-      (marker_definition)
-      (body)
-      (endmarker)))
-  (let_statement
-    (identifier)
-    (list
-      (line_continuation_comment)
-      (string_literal)
-      (line_continuation_comment)
-      (string_literal))))
+  (shebang)
+  (command
+    (command_name)
+    (arguments)))

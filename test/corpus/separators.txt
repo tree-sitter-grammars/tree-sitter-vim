@@ -1,115 +1,126 @@
 ================================================================================
-Simple normal
+Bar separates commands
 ================================================================================
-normal abc
+
+redraw | echo 1 | redraw
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (normal_statement
-    (commands)))
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)))
 
 ================================================================================
-Normal with spaces
+Empty commands
 ================================================================================
 
-normal abc defg
+|
+| redraw |
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (normal_statement
-    (commands)))
+  (command
+    (command_name)))
 
 ================================================================================
-Normal with pipe
+Bar is an argument for some commands
 ================================================================================
 
-normal abc|def
+normal! 0|
+!ls | wc
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (normal_statement
-    (commands)))
-
-================================================================================
-Normal space pipe
-================================================================================
-
-normal abd | def | g
-
---------------------------------------------------------------------------------
-
-(script_file
-  (normal_statement
-    (commands)))
-
-================================================================================
-Normal backslash
-================================================================================
-
-normal abc\
-
---------------------------------------------------------------------------------
-
-(script_file
-  (normal_statement
-    (commands)))
-
-================================================================================
-Multiple normals
-================================================================================
-
-normal abc
-normal def
-
---------------------------------------------------------------------------------
-
-(script_file
-  (normal_statement
-    (commands))
-  (normal_statement
-    (commands)))
-
-================================================================================
-Range normal
-================================================================================
-
-%normal foo
-
---------------------------------------------------------------------------------
-
-(script_file
-  (normal_statement
-    (range
-      (file))
-    (commands)))
-
-================================================================================
-normal with bang
-================================================================================
-
-normal! foo
-
---------------------------------------------------------------------------------
-
-(script_file
-  (normal_statement
+  (command
+    (command_name)
     (bang)
-    (commands)))
+    (arguments))
+  (command
+    (command_name)
+    (arguments)))
 
 ================================================================================
-Range normal with bang
+Escaped bar
 ================================================================================
 
-%normal! foo
+nnoremap x :a \| b<CR>
+set tw=1 \| x
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (normal_statement
-    (range
-      (file))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments)))
+
+================================================================================
+Shell commands for read and write
+================================================================================
+
+r !ls | wc
+w !sort | uniq
+r!date | cat
+w foo | redraw
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
     (bang)
-    (commands)))
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)))
+
+================================================================================
+Do commands take a command sequence
+================================================================================
+
+windo set nu | redraw
+bufdo! e
+tabdo windo echo 1 | echo 2
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (command
+      (command_name)
+      (arguments))
+    (command
+      (command_name)))
+  (command
+    (command_name)
+    (bang)
+    (command
+      (command_name)))
+  (command
+    (command_name)
+    (command
+      (command_name)
+      (command
+        (command_name)
+        (arguments))
+      (command
+        (command_name)
+        (arguments)))))

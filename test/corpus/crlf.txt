@@ -1,17 +1,21 @@
 ================================================================================
-Simple scriptencoding
+Carriage returns are not part of tokens
 ================================================================================
 
-scriptencoding
-scriptencoding utf-8
-scriptencoding latin1
+echo 1
+redraw " comment
+if x
+  \ && y
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (scriptencoding_statement)
-  (scriptencoding_statement
-    (encoding))
-  (scriptencoding_statement
-    (encoding)))
-
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name))
+  (comment)
+  (command
+    (command_name)
+    (arguments)))

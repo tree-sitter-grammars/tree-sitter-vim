@@ -1,87 +1,113 @@
 ================================================================================
-While loop without a body
+Arguments continue on the next line
 ================================================================================
 
-while foo
-endw
+let x = [
+      \ 1,
+      \ 2]
+set tw=78
+  \ sw=2
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (while_loop
-    condition: (identifier)))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments)))
 
 ================================================================================
-While loop with a body
+Comment between continuation lines
 ================================================================================
 
-while foo
-  Bar
-  Baz
-endwhile
+let x = [
+      \ 1,
+      "\ comment
+      \ 2]
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (while_loop
-    condition: (identifier)
-    (body
-      (user_command
-        (command_name))
-      (user_command
-        (command_name)))))
+  (command
+    (command_name)
+    (arguments
+      (line_continuation_comment))))
 
 ================================================================================
-Confusing while loop with range
+String continued on the next line
 ================================================================================
 
-while a < b
-  +
-  let line = q
-endwhile
+let s = "a
+  \ b" " comment
+call F("a
+  \ | b")
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (while_loop
-    (binary_operation
-      (identifier)
-      (identifier))
-    (body
-      (range_statement
-        (next_line))
-      (let_statement
-        (identifier)
-        (identifier)))))
+  (command
+    (command_name)
+    (arguments))
+  (comment)
+  (command
+    (command_name)
+    (arguments)))
 
 ================================================================================
-While loop with continue statement
+Continuation starting with an operator
 ================================================================================
 
-while 0
-  continue
-endwhile
+if a
+  \&& b
+  \|| c
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (while_loop
-    condition: (integer_literal)
-    (body
-      (continue_statement))))
+  (command
+    (command_name)
+    (arguments)))
 
 ================================================================================
-While loop with break
+Next command on a continuation line
 ================================================================================
 
-while 1
-  break
-endwhile
+redraw
+  \| echo 1
+  \| redraw
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (while_loop
-    condition: (integer_literal)
-    (body
-      (break_statement))))
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)))
+
+================================================================================
+Substitute and global
+================================================================================
+
+s/a
+  \ b/c/ | redraw
+g/a
+  \b/d
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (pattern)
+    (command
+      (command_name))))
