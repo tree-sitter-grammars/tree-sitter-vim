@@ -61,6 +61,9 @@ enum TokenType {
   LINE_END,
   GROUP_COMMA,
   GROUP_TRAILING_COMMA,
+  AU_GROUP,
+  AU_EVENT,
+  AU_OPTION,
   ERROR_SENTINEL,
 };
 
@@ -618,6 +621,13 @@ static bool scan_command_name(Scanner *s, TSLexer *lexer, const bool *valid) {
     lexer->mark_end(lexer);
   } else {
     const VimCommand *cmd = find_modifier(word, len);
+    if (valid[AU_OPTION] && len == 6 && memcmp(word, "nested", 6) == 0 &&
+        (at_eol(lexer) || is_blank(lexer->lookahead))) {
+      // `:autocmd ... nested`, as `++nested` used to be written
+      lexer->mark_end(lexer);
+      lexer->result_symbol = AU_OPTION;
+      return true;
+    }
     if (cmd != NULL) {
       lexer->mark_end(lexer);
     } else if (len == 3 && memcmp(word, "def", 3) == 0 && valid[VIM9_DEFINITION]) {
@@ -998,6 +1008,64 @@ static HeredocResult scan_heredoc_body(const Scanner *s, TSLexer *lexer) {
   }
 }
 
+// Autocommands, see `do_autocmd()`.
+
+static bool is_event(const char *name, unsigned len) {
+  for (unsigned i = 0; i < VIM_EVENT_COUNT; i++) {
+    if (strlen(vim_events[i]) == len && memcmp(vim_events[i], name, len) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+static inline bool ends_au_word(TSLexer *lexer) {
+  return at_eol(lexer) || is_blank(lexer->lookahead) || lexer->lookahead == '|';
+}
+
+// The first argument of `:autocmd` is a group unless it is a list of events.
+// The token is the group, or the first event of the list.
+static bool scan_au_word(TSLexer *lexer, const bool *valid) {
+  char name[32];
+  unsigned len = 0;
+  bool is_first = true;
+  bool all_events = true;
+
+  for (;;) {
+    bool at_end = ends_au_word(lexer);
+    if (at_end || lexer->lookahead == ',') {
+      if (is_first) {
+        if (len == 0) {
+          return false;
+        }
+        lexer->mark_end(lexer);
+        is_first = false;
+      }
+      bool known = len <= sizeof(name) && ((len == 1 && name[0] == '*') || is_event(name, len));
+      all_events = all_events && known;
+      len = 0;
+      if (at_end) {
+        break;
+      }
+    } else {
+      if (len < sizeof(name)) {
+        int32_t c = lexer->lookahead;
+        name[len] = (char)(is_upper(c) ? c + 0x20 : (c > 0 && c < 0x80 ? c : 0x7f));
+      }
+      len++;
+    }
+    advance(lexer);
+  }
+
+  if (valid[AU_EVENT] && (all_events || !valid[AU_GROUP])) {
+    lexer->result_symbol = AU_EVENT;
+    return true;
+  }
+  lexer->mark_end(lexer);
+  lexer->result_symbol = AU_GROUP;
+  return true;
+}
+
 static bool is_pattern_delimiter(int32_t c) {
   return c != 0 && !is_alnum(c) && !is_blank(c) && c != '\n' && c != '\\' && c != '"' && c != '|';
 }
@@ -1206,6 +1274,35 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
   }
   int32_t c = lexer->lookahead;
 
+  if ((valid[AU_GROUP] || valid[AU_EVENT]) && c != '|' && c != '"') {
+    return scan_au_word(lexer, valid);
+  }
+  if (valid[AU_OPTION] && c == '+') {
+    // `++once` or `++nested`; anything else is the range of a command.
+    advance(lexer);
+    if (lexer->lookahead == '+') {
+      advance(lexer);
+      char word[8] = {0};
+      unsigned len = 0;
+      while (len < sizeof(word) - 1 && is_lower(lexer->lookahead)) {
+        word[len++] = (char)lexer->lookahead;
+        advance(lexer);
+      }
+      if (ends_au_word(lexer) && (strcmp(word, "once") == 0 || strcmp(word, "nested") == 0)) {
+        lexer->result_symbol = AU_OPTION;
+        return true;
+      }
+      return false;
+    }
+    lexer->mark_end(lexer);
+    if (valid[RANGE]) {
+      scan_range(lexer);
+      lexer->result_symbol = RANGE;
+      return true;
+    }
+    return false;
+  }
+
   if (valid[GROUP_COMMA] && c == ',') {
     // A comma in a list of groups. One at the end of the command is ignored,
     // and so are repeated ones.
@@ -1370,9 +1467,6 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
   }
 
   if (valid[ARG_LINE]) {
-    if (c == '|' && !s->arg_started && (s->flags & CMD_FLAG_BAR_FIRST)) {
-      return false;
-    }
     scan_raw(s, lexer, false, false);
     s->arg_started = true;
     lexer->result_symbol = ARG_LINE;
