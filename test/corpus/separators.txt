@@ -56,9 +56,11 @@ tag a \| b
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
+  (map_statement
     (command_name)
-    (arguments))
+    (map_side)
+    (map_side
+      (keycode)))
   (command
     (command_name)
     (arguments)))

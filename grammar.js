@@ -47,6 +47,8 @@ export default grammar({
     $._name_highlight,
     $._name_set,
     $._name_syntax,
+    $._name_map,
+    $._name_menu,
     $._name_if,
     $._name_elseif,
     $._name_else,
@@ -149,6 +151,8 @@ export default grammar({
         $.highlight_statement,
         $.set_statement,
         $.syntax_statement,
+        $.map_statement,
+        $.menu_statement,
       ),
 
     // Blocks
@@ -502,6 +506,69 @@ export default grammar({
           repeat1(choice($.syntax_argument, $.syntax_region_pattern)),
         )),
       ),
+
+    // :h :map, :h :abbreviate
+    // Also the commands that remove a mapping, which have no right-hand side.
+    map_statement: ($) =>
+      command(
+        $,
+        $._name_map,
+        seq(
+          repeat($.map_argument),
+          optional(
+            seq(field("lhs", $.map_side), optional(field("rhs", alias($._map_rhs, $.map_side)))),
+          ),
+        ),
+      ),
+    // :h :map-arguments
+    map_argument: (_) =>
+      token(
+        prec(
+          1,
+          new RegExp(
+            "<(" +
+              ["buffer", "nowait", "silent", "special", "script", "expr", "unique"]
+                .map((name) => caseInsensitive(name).source)
+                .join("|") +
+              ")>",
+          ),
+        ),
+      ),
+    // Ends at a blank.
+    map_side: ($) =>
+      seq(
+        choice($.keycode, $._map_text, "<"),
+        repeat(
+          choice(
+            alias($._immediate_keycode, $.keycode),
+            $._immediate_map_text,
+            token.immediate("<"),
+          ),
+        ),
+      ),
+    // Ends at a bar.
+    _map_rhs: ($) => repeat1(choice($.keycode, $._map_text, "<")),
+    // :h key-notation
+    keycode: (_) => /<[^<>| \t\r\n]+>/,
+    _immediate_keycode: (_) => token.immediate(/<[^<>| \t\r\n]+>/),
+    // A backslash or CTRL-V escapes the next character.
+    _map_text: (_) => /([^<| \t\r\n\\\x16]|\\.?|\x16.?)+/,
+    _immediate_map_text: (_) => token.immediate(/([^<| \t\r\n\\\x16]|\\.?|\x16.?)+/),
+
+    // :h :menu
+    menu_statement: ($) =>
+      command(
+        $,
+        $._name_menu,
+        seq(
+          repeat($.map_argument),
+          optional(field("priority", $.menu_priority)),
+          optional(
+            seq(field("path", $.map_side), optional(field("rhs", alias($._map_rhs, $.map_side)))),
+          ),
+        ),
+      ),
+    menu_priority: (_) => token(prec(1, /[0-9.]+/)),
 
     // :h user-commands
     // Whether `|` and `"` belong to the arguments depends on how the command

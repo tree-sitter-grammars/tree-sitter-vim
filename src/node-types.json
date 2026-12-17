@@ -41,6 +41,14 @@
             "named": true
           },
           {
+            "type": "map_statement",
+            "named": true
+          },
+          {
+            "type": "menu_statement",
+            "named": true
+          },
+          {
             "type": "range_statement",
             "named": true
           },
@@ -677,6 +685,14 @@
             "named": true
           },
           {
+            "type": "map_statement",
+            "named": true
+          },
+          {
+            "type": "menu_statement",
+            "named": true
+          },
+          {
             "type": "range_statement",
             "named": true
           },
@@ -871,6 +887,14 @@
         },
         {
           "type": "literal_dictionary",
+          "named": true
+        },
+        {
+          "type": "map_statement",
+          "named": true
+        },
+        {
+          "type": "menu_statement",
           "named": true
         },
         {
@@ -1483,6 +1507,14 @@
             "named": true
           },
           {
+            "type": "map_statement",
+            "named": true
+          },
+          {
+            "type": "menu_statement",
+            "named": true
+          },
+          {
             "type": "range_statement",
             "named": true
           },
@@ -1562,6 +1594,14 @@
           },
           {
             "type": "let_statement",
+            "named": true
+          },
+          {
+            "type": "map_statement",
+            "named": true
+          },
+          {
+            "type": "menu_statement",
             "named": true
           },
           {
@@ -1807,6 +1847,14 @@
             "named": true
           },
           {
+            "type": "map_statement",
+            "named": true
+          },
+          {
+            "type": "menu_statement",
+            "named": true
+          },
+          {
             "type": "range_statement",
             "named": true
           },
@@ -1886,6 +1934,14 @@
           },
           {
             "type": "let_statement",
+            "named": true
+          },
+          {
+            "type": "map_statement",
+            "named": true
+          },
+          {
+            "type": "menu_statement",
             "named": true
           },
           {
@@ -2237,6 +2293,14 @@
             "named": true
           },
           {
+            "type": "map_statement",
+            "named": true
+          },
+          {
+            "type": "menu_statement",
+            "named": true
+          },
+          {
             "type": "range_statement",
             "named": true
           },
@@ -2458,6 +2522,14 @@
           },
           {
             "type": "let_statement",
+            "named": true
+          },
+          {
+            "type": "map_statement",
+            "named": true
+          },
+          {
+            "type": "menu_statement",
             "named": true
           },
           {
@@ -3681,6 +3753,159 @@
     }
   },
   {
+    "type": "map_side",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "keycode",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "map_statement",
+    "named": true,
+    "fields": {
+      "lhs": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "map_side",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "command_name",
+            "named": true
+          }
+        ]
+      },
+      "range": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "range",
+            "named": true
+          }
+        ]
+      },
+      "rhs": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "map_side",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "bang",
+          "named": true
+        },
+        {
+          "type": "command_modifier",
+          "named": true
+        },
+        {
+          "type": "map_argument",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "menu_statement",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "command_name",
+            "named": true
+          }
+        ]
+      },
+      "path": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "map_side",
+            "named": true
+          }
+        ]
+      },
+      "priority": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "menu_priority",
+            "named": true
+          }
+        ]
+      },
+      "range": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "range",
+            "named": true
+          }
+        ]
+      },
+      "rhs": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "map_side",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "bang",
+          "named": true
+        },
+        {
+          "type": "command_modifier",
+          "named": true
+        },
+        {
+          "type": "map_argument",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "method_expression",
     "named": true,
     "fields": {
@@ -4152,6 +4377,14 @@
         },
         {
           "type": "let_statement",
+          "named": true
+        },
+        {
+          "type": "map_statement",
+          "named": true
+        },
+        {
+          "type": "menu_statement",
           "named": true
         },
         {
@@ -5203,6 +5436,14 @@
             "named": true
           },
           {
+            "type": "map_statement",
+            "named": true
+          },
+          {
+            "type": "menu_statement",
+            "named": true
+          },
+          {
             "type": "range_statement",
             "named": true
           },
@@ -5530,6 +5771,14 @@
           },
           {
             "type": "let_statement",
+            "named": true
+          },
+          {
+            "type": "map_statement",
+            "named": true
+          },
+          {
+            "type": "menu_statement",
             "named": true
           },
           {
@@ -6179,6 +6428,10 @@
     "named": false
   },
   {
+    "type": "keycode",
+    "named": true
+  },
+  {
     "type": "keymap_body",
     "named": true
   },
@@ -6224,6 +6477,10 @@
     "named": false
   },
   {
+    "type": "map_argument",
+    "named": true
+  },
+  {
     "type": "marker_definition",
     "named": true
   },
@@ -6238,6 +6495,10 @@
   {
     "type": "maxlines",
     "named": false
+  },
+  {
+    "type": "menu_priority",
+    "named": true
   },
   {
     "type": "minlines",

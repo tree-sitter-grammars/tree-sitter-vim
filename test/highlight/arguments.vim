@@ -42,3 +42,14 @@ syn sync minlines=50
 "   ^^^^ @keyword
 "        ^^^^^^^^ @property
 "                 ^^ @number
+
+nnoremap <silent> <Leader>x :call Foo()<CR>
+" <- @keyword
+"        ^^^^^^^^ @attribute
+"                 ^^^^^^^^ @character.special
+"                                      ^^^^ @character.special
+
+an 10.320 &File.&Open<Tab>:e :e<CR>
+" <- @keyword
+"  ^^^^^^ @number
+"                    ^^^^^ @character.special
