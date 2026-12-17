@@ -23,7 +23,8 @@ echo list->map({_, v -> v * 2}) &sw $HOME @a
 "          ^^^ @function.method.call
 "               ^ @variable.parameter
 "                  ^ @variable.parameter
-"                    ^^ @operator
+"        ^^ @punctuation.delimiter
+"                    ^^ @punctuation.delimiter
 "                               ^^^ @variable.builtin
 "                                   ^^^^^ @variable.builtin
 "                                         ^^ @variable.builtin
@@ -32,3 +33,13 @@ echo x ? 1 : 0x1F
 "      ^ @keyword.conditional.ternary
 "        ^ @number
 "            ^^^^ @number
+
+let x = FOO is v:true ? d.key : v:null
+"       ^^^ @constant
+"           ^^ @keyword.operator
+"                        ^ @punctuation.delimiter
+"                         ^^^ @variable.member
+
+echo _MAX_SIZE T
+"    ^^^^^^^^^ @constant
+"              ^ @variable

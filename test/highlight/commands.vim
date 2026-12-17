@@ -15,3 +15,14 @@ g/pat/d | redraw " comment
 "       ^ @punctuation.delimiter
 "         ^^^^^^ @keyword
 "                ^^^^^^^^^ @comment
+
+return x
+" <- @keyword.return
+throw "x"
+" <- @keyword.exception
+continue
+" <- @keyword.repeat
+brea
+" <- @keyword.repeat
+set ts=8
+"      ^ @number

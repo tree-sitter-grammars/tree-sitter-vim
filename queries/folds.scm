@@ -6,4 +6,10 @@
   (function_definition)
   (augroup_statement)
   (vim9_definition)
+  (heredoc)
+] @fold
+
+[
+  (comment)+
+  (line_continuation_comment)+
 ] @fold
