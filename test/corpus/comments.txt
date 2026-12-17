@@ -60,6 +60,7 @@ let x = 1 " comment
 call Foo("a") " comment "quoted"
 if x == "a" " comment
 return " comment
+endif " comment
 
 --------------------------------------------------------------------------------
 
@@ -75,14 +76,14 @@ return " comment
       (identifier)
       (string_literal)))
   (comment)
-  (command
-    (command_name)
+  (if_statement
     (binary_operation
       (identifier)
-      (string_literal)))
-  (comment)
-  (command
-    (command_name))
+      (string_literal))
+    (comment)
+    (command
+      (command_name))
+    (comment))
   (comment))
 
 ================================================================================
@@ -91,7 +92,7 @@ Strings in expressions
 
 let x = "a | b" . 'c " d'
 let y = a || b | echo "x|y"
-for c in "abc"
+eval c =~ "abc"
 let @" = 1
 let z = $"a {b["k"]} c" " comment
 
@@ -115,8 +116,9 @@ let z = $"a {b["k"]} c" " comment
     (string_literal))
   (command
     (command_name)
-    (identifier)
-    (string_literal))
+    (binary_operation
+      (identifier)
+      (string_literal)))
   (let_statement
     (command_name)
     (register)

@@ -13,12 +13,9 @@ endif
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
-    (command_name)
-    (integer_literal))
-  (vim9_definition)
-  (command
-    (command_name)))
+  (if_statement
+    (integer_literal)
+    (vim9_definition)))
 
 ================================================================================
 Nested and unterminated

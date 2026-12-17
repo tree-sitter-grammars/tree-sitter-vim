@@ -67,8 +67,44 @@
 (user_command
   name: (command_name) @function.macro)
 
+; Blocks
 [
-  "in"
+  "if"
+  "elseif"
+  "else"
+  "endif"
+] @keyword.conditional
+
+[
+  "while"
+  "endwhile"
+  "for"
+  "endfor"
+] @keyword.repeat
+
+(for_loop
+  "in" @keyword.repeat)
+
+[
+  "try"
+  "catch"
+  "finally"
+  "endtry"
+] @keyword.exception
+
+[
+  "function"
+  "endfunction"
+] @keyword.function
+
+[
+  "augroup"
+  "END"
+] @keyword
+
+(augroup_name) @module
+
+[
   "range"
   "abort"
   "dict"
