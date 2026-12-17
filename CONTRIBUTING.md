@@ -177,6 +177,3 @@ CI also parses all Vim script in the Neovim runtime and fails on any error.
 The files it excludes are listed in `.github/workflows/ci.yml`: they are not
 valid Vim script, or hit a known limit. Remove a file from the list when it
 parses.
-
-`scripts/metrics.js` compares a parser with the numbers recorded for v0.8.1 in
-`test/metrics/`. It is a leftover of the rewrite and is not run by CI.
