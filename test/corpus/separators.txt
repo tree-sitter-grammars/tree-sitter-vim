@@ -51,7 +51,7 @@ Escaped bar
 ================================================================================
 
 nnoremap x :a \| b<CR>
-set tw=1 \| x
+tag a \| b
 
 --------------------------------------------------------------------------------
 
@@ -104,9 +104,10 @@ tabdo windo echo 1 | echo 2
 (script_file
   (command
     (command_name)
-    (command
+    (set_statement
       (command_name)
-      (arguments))
+      (set_item
+        (option_name)))
     (command
       (command_name)))
   (command

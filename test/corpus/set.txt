@@ -1,0 +1,161 @@
+================================================================================
+Boolean options
+================================================================================
+
+set wrap nowrap invwrap wrap!
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name))
+    (set_item
+      (option_name))
+    (set_item
+      (option_name))
+    (set_item
+      (option_name))))
+
+================================================================================
+Showing and resetting options
+================================================================================
+
+set ts? sw& cpo&vim bg< all&
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name))
+    (set_item
+      (option_name))
+    (set_item
+      (option_name))
+    (set_item
+      (option_name))
+    (set_item
+      (option_name))))
+
+================================================================================
+Option values
+================================================================================
+
+set ts=8 path+=/usr fo-=t wig^=*.o sw:2 sts=
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value))
+    (set_item
+      (option_name)
+      (set_value))
+    (set_item
+      (option_name)
+      (set_value))
+    (set_item
+      (option_name)
+      (set_value))
+    (set_item
+      (option_name)
+      (set_value))
+    (set_item
+      (option_name))))
+
+================================================================================
+Escapes in option values
+================================================================================
+
+set path=a\ b cms=\"%s fcs=vert:\|
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value))
+    (set_item
+      (option_name)
+      (set_value))
+    (set_item
+      (option_name)
+      (set_value))))
+
+================================================================================
+Local and global options
+================================================================================
+
+setlocal et
+setl isk=@,48-57,_
+setglobal ts=4
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value)))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value))))
+
+================================================================================
+Set ends at a bar or comment
+================================================================================
+
+set et " comment
+set ts=2 | set sw=2
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)))
+  (comment)
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value)))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value))))
+
+================================================================================
+Key codes
+================================================================================
+
+set <F1>=x t_Co=256
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value))
+    (set_item
+      (option_name)
+      (set_value))))

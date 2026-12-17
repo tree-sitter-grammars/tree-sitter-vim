@@ -109,12 +109,13 @@ Range for modifiers
       (range)
       (command_name))
     (command_name))
-  (command
+  (set_statement
     (command_modifier
       (range)
       (command_name))
     (command_name)
-    (arguments)))
+    (set_item
+      (option_name))))
 
 ================================================================================
 Delimiter in a collection of a range pattern
