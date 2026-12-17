@@ -173,6 +173,11 @@ for name, minlen in cmdmods:gmatch('{ "(%a+)", (%d+), %a+ }') do
   is_modifier[name] = true
 end
 assert(#commands >= 500 and #modifiers >= 20, 'failed to read the Neovim sources')
+-- A modifier matches from its minimal length on, so their order does not
+-- matter; sorted, they can be indexed by their first letter.
+table.sort(modifiers, function(a, b)
+  return a.name < b.name
+end)
 
 -- Autocommand events, in lower case: their names are not case sensitive.
 local auevents = dofile(vim.fs.joinpath(nvim, 'src/nvim/auevents.lua'))
@@ -272,6 +277,14 @@ local letter_index = {}
 for c = ('a'):byte(), ('z'):byte() do
   letter_index[#letter_index + 1] = first[string.char(c)] or #commands
 end
+-- The same for the first two letters.
+local first2 = {}
+for i, cmd in ipairs(commands) do
+  local prefix = cmd.name:match('^%l%l')
+  if prefix and not first2[prefix] then
+    first2[prefix] = i - 1
+  end
+end
 
 local describe = vim.system({ 'git', '-C', nvim, 'describe', '--tags', '--always' }, { text = true }):wait()
 local rev = describe.code == 0 and vim.trim(describe.stdout) or 'unknown'
@@ -324,7 +337,34 @@ emit('static const uint16_t vim_command_index[26] = {')
 emit('  %s,', table.concat(letter_index, ', '))
 emit('};')
 emit('')
-emit('// Command modifiers; `minlen` is the shortest accepted abbreviation.')
+emit('// Index of the first command starting with each pair of lowercase letters.')
+emit('static const uint16_t vim_command_index2[26][26] = {')
+for a = ('a'):byte(), ('z'):byte() do
+  local row = {}
+  for b = ('a'):byte(), ('z'):byte() do
+    row[#row + 1] = first2[string.char(a, b)] or #commands
+  end
+  emit('  {%s},', table.concat(row, ', '))
+end
+emit('};')
+emit('')
+emit('// Index of the first modifier starting with each lowercase letter, and the end.')
+do
+  local index = {}
+  local next_modifier = 1
+  for c = ('a'):byte(), ('z'):byte() do
+    while modifiers[next_modifier] and modifiers[next_modifier].name:byte() < c do
+      next_modifier = next_modifier + 1
+    end
+    index[#index + 1] = next_modifier - 1
+  end
+  index[#index + 1] = #modifiers
+  emit('static const uint8_t vim_modifier_index[27] = {')
+  emit('  %s,', table.concat(index, ', '))
+  emit('};')
+  emit('')
+end
+emit('// Command modifiers, sorted; `minlen` is the shortest accepted abbreviation.')
 emit('static const VimCommand vim_modifiers[VIM_MODIFIER_COUNT] = {')
 for _, mod in ipairs(modifiers) do
   local cmd = assert(by_name[mod.name], 'modifier is not a command: ' .. mod.name)
