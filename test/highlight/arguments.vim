@@ -62,3 +62,9 @@ autocmd! MyGroup BufRead,BufNewFile *.txt ++once echo 1
 "                                   ^^^^^ @string.special
 "                                         ^^^^^^ @attribute
 "                                                ^^^^ @keyword
+
+command! -nargs=1 Foo echo <args>
+" <- @keyword
+"        ^^^^^^ @attribute
+"               ^ @constant
+"                 ^^^ @function.macro

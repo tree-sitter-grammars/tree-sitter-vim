@@ -40,6 +40,10 @@
             "named": true
           },
           {
+            "type": "command_statement",
+            "named": true
+          },
+          {
             "type": "for_loop",
             "named": true
           },
@@ -212,6 +216,10 @@
         },
         {
           "type": "command_modifier",
+          "named": true
+        },
+        {
+          "type": "command_statement",
           "named": true
         },
         {
@@ -828,6 +836,10 @@
             "named": true
           },
           {
+            "type": "command_statement",
+            "named": true
+          },
+          {
             "type": "for_loop",
             "named": true
           },
@@ -978,6 +990,10 @@
         },
         {
           "type": "command_modifier",
+          "named": true
+        },
+        {
+          "type": "command_statement",
           "named": true
         },
         {
@@ -1144,6 +1160,32 @@
     }
   },
   {
+    "type": "command_attribute",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "attribute_name",
+            "named": true
+          }
+        ]
+      },
+      "value": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "value",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "command_modifier",
     "named": true,
     "fields": {
@@ -1178,6 +1220,70 @@
         },
         {
           "type": "pattern",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "command_statement",
+    "named": true,
+    "fields": {
+      "defined": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "command_name",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "command_name",
+            "named": true
+          }
+        ]
+      },
+      "range": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "range",
+            "named": true
+          }
+        ]
+      },
+      "replacement": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "arguments",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "bang",
+          "named": true
+        },
+        {
+          "type": "command_attribute",
+          "named": true
+        },
+        {
+          "type": "command_modifier",
           "named": true
         }
       ]
@@ -1658,6 +1764,10 @@
             "named": true
           },
           {
+            "type": "command_statement",
+            "named": true
+          },
+          {
             "type": "for_loop",
             "named": true
           },
@@ -1749,6 +1859,10 @@
           },
           {
             "type": "command",
+            "named": true
+          },
+          {
+            "type": "command_statement",
             "named": true
           },
           {
@@ -2006,6 +2120,10 @@
             "named": true
           },
           {
+            "type": "command_statement",
+            "named": true
+          },
+          {
             "type": "for_loop",
             "named": true
           },
@@ -2097,6 +2215,10 @@
           },
           {
             "type": "command",
+            "named": true
+          },
+          {
+            "type": "command_statement",
             "named": true
           },
           {
@@ -2460,6 +2582,10 @@
             "named": true
           },
           {
+            "type": "command_statement",
+            "named": true
+          },
+          {
             "type": "for_loop",
             "named": true
           },
@@ -2693,6 +2819,10 @@
           },
           {
             "type": "command",
+            "named": true
+          },
+          {
+            "type": "command_statement",
             "named": true
           },
           {
@@ -4551,6 +4681,10 @@
           "named": true
         },
         {
+          "type": "command_statement",
+          "named": true
+        },
+        {
           "type": "comment",
           "named": true
         },
@@ -5615,6 +5749,10 @@
             "named": true
           },
           {
+            "type": "command_statement",
+            "named": true
+          },
+          {
             "type": "for_loop",
             "named": true
           },
@@ -5954,6 +6092,10 @@
           },
           {
             "type": "command",
+            "named": true
+          },
+          {
+            "type": "command_statement",
             "named": true
           },
           {
@@ -6385,6 +6527,10 @@
   {
     "type": "add",
     "named": false
+  },
+  {
+    "type": "attribute_name",
+    "named": true
   },
   {
     "type": "au_event",
