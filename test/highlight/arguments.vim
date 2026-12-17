@@ -19,3 +19,26 @@ setlocal nowrap ts=8 path+=a
 "                 ^ @operator
 "                  ^ @string
 "                        ^^ @operator
+
+syn keyword cType int contained nextgroup=cFoo,@cBar
+" <- @keyword
+"   ^^^^^^^ @keyword
+"           ^^^^^ @type
+"                 ^^^ @string
+"                     ^^^^^^^^^ @property
+"                               ^^^^^^^^^ @property
+"                                         ^^^^ @type
+"                                             ^ @punctuation.delimiter
+"                                              ^^^^^ @type
+
+syn region cString start=+"+ end=+"+me=e-1 keepend
+"   ^^^^^^ @keyword
+"                  ^^^^^ @property
+"                         ^ @string.regexp
+"                                 ^^^^^^ @string.special
+"                                          ^^^^^^^ @property
+
+syn sync minlines=50
+"   ^^^^ @keyword
+"        ^^^^^^^^ @property
+"                 ^^ @number

@@ -46,6 +46,7 @@ export default grammar({
     $._name_text,
     $._name_highlight,
     $._name_set,
+    $._name_syntax,
     $._name_if,
     $._name_elseif,
     $._name_else,
@@ -95,6 +96,8 @@ export default grammar({
     $._field_dot,
     $._implicit_end,
     $._line_end,
+    $._group_comma,
+    $._group_trailing_comma,
     $._error_sentinel,
   ],
 
@@ -145,6 +148,7 @@ export default grammar({
         $.augroup_statement,
         $.highlight_statement,
         $.set_statement,
+        $.syntax_statement,
       ),
 
     // Blocks
@@ -354,6 +358,150 @@ export default grammar({
     option_name: (_) => /[a-zA-Z0-9_]+|<[^> \t\n]+>/,
     // A backslash escapes blanks, bars and double quotes.
     set_value: (_) => token.immediate(/([^ \t\r\n|"\\]|\\.?)+/),
+
+    // :h :syntax
+    syntax_statement: ($) =>
+      command(
+        $,
+        $._name_syntax,
+        choice(
+          seq("keyword", $.hl_group, repeat(choice($.syntax_argument, $.keyword))),
+          seq(
+            "match",
+            $.hl_group,
+            repeat($.syntax_argument),
+            $._syntax_pattern,
+            repeat($.syntax_argument),
+          ),
+          seq("region", $.hl_group, repeat(choice($.syntax_argument, $.syntax_region_pattern))),
+          seq("cluster", $.hl_group, repeat($.syntax_argument)),
+          seq("sync", repeat($._syntax_sync)),
+          seq(choice("clear", "list"), repeat($.hl_group)),
+          seq(
+            "include",
+            optional(alias(/@[^ \t\r\n|]+/, $.hl_group)),
+            alias(/[^ \t\r\n|"@]([^\r\n|]*[^ \t\r\n|])?/, $.filename),
+          ),
+          seq(
+            choice(
+              "case",
+              "spell",
+              "conceal",
+              "foldlevel",
+              "iskeyword",
+              "on",
+              "off",
+              "enable",
+              "manual",
+              "reset",
+            ),
+            repeat(alias($._syntax_word, $.value)),
+          ),
+        ),
+      ),
+
+    // :h :syn-arguments
+    // The names are not case sensitive. An argument with a value includes its
+    // `=`, so that a keyword can start with the name of an argument.
+    syntax_argument: ($) =>
+      choice(
+        ...[
+          "contained",
+          "transparent",
+          "oneline",
+          "fold",
+          "display",
+          "extend",
+          "conceal",
+          "concealends",
+          "keepend",
+          "excludenl",
+          "skipwhite",
+          "skipnl",
+          "skipempty",
+        ].map((name) => field("name", alias(caseInsensitive(name), name))),
+        seq(
+          field(
+            "name",
+            choice(
+              ...["contains", "containedin", "nextgroup", "matchgroup", "add", "remove"].map(
+                (name) => alias(token(prec(1, key(name))), name),
+              ),
+            ),
+          ),
+          $._syntax_groups,
+        ),
+        seq(
+          field("name", alias(token(prec(1, key("cchar"))), "cchar")),
+          field("value", alias(token.immediate(/[^\r\n]/), $.value)),
+        ),
+      ),
+    // Blanks are allowed around the commas. The scanner lexes them, since a
+    // comma could also start a pattern.
+    _syntax_groups: ($) =>
+      seq(
+        alias($._listed_group, $.hl_group),
+        repeat(seq(alias($._group_comma, ","), alias($._listed_group, $.hl_group))),
+        optional(alias($._group_trailing_comma, ",")),
+      ),
+    // Group names here may also be patterns, so a bar does not end the command.
+    _listed_group: (_) => /[^ \t\r\n,]+/,
+
+    // A keyword may contain anything but blanks and bars. These rules come
+    // after the arguments, which win where both match.
+    keyword: (_) => /([^ \t\r\n|"\\]|\\.?)([^ \t\r\n|\\]|\\.?)*/,
+    _syntax_word: (_) => /[^ \t\r\n|"][^ \t\r\n|]*/,
+
+    // :h :syn-pattern
+    _syntax_pattern: ($) =>
+      seq(
+        $._pattern_open,
+        optional($.pattern),
+        optional(seq($._pattern_close, optional($.pattern_offset))),
+      ),
+    pattern_offset: (_) => token.immediate(/[a-z]+=[^ \t\r\n|]*/),
+    syntax_region_pattern: ($) =>
+      seq(
+        field(
+          "name",
+          choice(
+            ...["start", "skip", "end"].map((name) => alias(token(prec(1, key(name))), name)),
+          ),
+        ),
+        $._syntax_pattern,
+      ),
+
+    // :h :syn-sync
+    _syntax_sync: ($) =>
+      choice(
+        "fromstart",
+        seq("ccomment", optional($.hl_group)),
+        seq(
+          field(
+            "name",
+            choice(
+              ...["minlines", "maxlines", "lines", "linebreaks"].map((name) =>
+                alias(token(prec(1, key(name))), name),
+              ),
+            ),
+          ),
+          field("value", alias(/[0-9]+/, $.integer_literal)),
+        ),
+        seq("linecont", $._syntax_pattern),
+        seq("clear", repeat($.hl_group)),
+        prec.right(seq(
+          "match",
+          $.hl_group,
+          optional(seq(choice("grouphere", "groupthere"), $.hl_group)),
+          $._syntax_pattern,
+          repeat($.syntax_argument),
+        )),
+        prec.right(seq(
+          "region",
+          $.hl_group,
+          repeat1(choice($.syntax_argument, $.syntax_region_pattern)),
+        )),
+      ),
 
     // :h user-commands
     // Whether `|` and `"` belong to the arguments depends on how the command
@@ -669,6 +817,18 @@ function binary($, operator) {
 
 function call_arguments($) {
   return seq(commaSep1($._expression), optional(","));
+}
+
+// A word in any case.
+function caseInsensitive(word) {
+  return new RegExp(
+    word.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`),
+  );
+}
+
+// The name of an argument with a value, including its `=`.
+function key(name) {
+  return new RegExp(caseInsensitive(name).source + "[ \\t]*=");
 }
 
 function commaSep1(rule) {

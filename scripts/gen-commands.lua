@@ -39,6 +39,7 @@ local CLASSES = {
   -- Commands whose arguments the grammar parses
   'HIGHLIGHT',
   'SET',
+  'SYNTAX',
   -- Commands that open, continue or close a block. The scanner tracks open
   -- blocks and gives these classes only where they fit.
   'IF', -- {expr}
@@ -86,6 +87,7 @@ local CLASS_OVERRIDES = {
   TEXT = { 'append', 'insert', 'change' },
   HIGHLIGHT = { 'highlight' },
   SET = { 'set', 'setlocal', 'setglobal' },
+  SYNTAX = { 'syntax' },
   IF = { 'if' },
   ELSEIF = { 'elseif' },
   ELSE = { 'else' },
@@ -112,6 +114,7 @@ local FLAGS = {
   { 'SHELL', 16 }, -- arguments starting with `!` are a shell command up to the end of the line
   { 'SHELL_BANG', 32 }, -- so are all arguments after a bang (`:r!cmd`)
   { 'BAR_FIRST', 64 }, -- a `|` before any argument ends the command (`:au! | ...`)
+  { 'ANY_DELIMITER', 128 }, -- patterns can be delimited by any character
 }
 -- Commands that get the flags Neovim's table does not have.
 local EXTRA_FLAGS = {
@@ -120,6 +123,7 @@ local EXTRA_FLAGS = {
   SHELL = { 'read', 'write' },
   SHELL_BANG = { 'read' },
   BAR_FIRST = { 'autocmd' },
+  ANY_DELIMITER = { 'syntax' },
 }
 
 -- `EX_*` flags from src/nvim/ex_cmds_defs.h; ex_cmds.lua does not export them all.

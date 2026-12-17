@@ -59,6 +59,8 @@ enum TokenType {
   FIELD_DOT,
   IMPLICIT_END,
   LINE_END,
+  GROUP_COMMA,
+  GROUP_TRAILING_COMMA,
   ERROR_SENTINEL,
 };
 
@@ -880,6 +882,19 @@ static bool scan_pattern(Scanner *s, TSLexer *lexer) {
         marked = true;
       }
       advance(lexer);
+      if (c == '[' && lexer->lookahead == ':') {
+        // A character class like `[:alpha:]` has its own closing bracket.
+        advance(lexer);
+        while (is_alpha(lexer->lookahead)) {
+          advance(lexer);
+        }
+        if (lexer->lookahead == ':') {
+          advance(lexer);
+          if (lexer->lookahead == ']') {
+            advance(lexer);
+          }
+        }
+      }
     } else if ((uint32_t)c == s->delimiter) {
       break;
     } else if (c == '[') {
@@ -1164,7 +1179,26 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
   }
   int32_t c = lexer->lookahead;
 
-  if (valid[PATTERN_OPEN] && is_pattern_delimiter(c)) {
+  if (valid[GROUP_COMMA] && c == ',') {
+    // A comma in a list of groups. One at the end of the command is ignored,
+    // and so are repeated ones.
+    while (lexer->lookahead == ',') {
+      advance(lexer);
+    }
+    lexer->mark_end(lexer);
+    while (is_blank(lexer->lookahead)) {
+      advance(lexer);
+    }
+    bool trailing = at_eol(lexer) && !next_line_continues(lexer);
+    if (trailing && !valid[GROUP_TRAILING_COMMA]) {
+      return false;
+    }
+    lexer->result_symbol = trailing ? GROUP_TRAILING_COMMA : GROUP_COMMA;
+    return true;
+  }
+
+  if (valid[PATTERN_OPEN] &&
+      (is_pattern_delimiter(c) || ((s->flags & CMD_FLAG_ANY_DELIMITER) && !is_alnum(c)))) {
     s->delimiter = (uint32_t)c;
     advance(lexer);
     lexer->result_symbol = PATTERN_OPEN;
