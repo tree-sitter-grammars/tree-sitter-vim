@@ -1,0 +1,23 @@
+================================================================================
+Carriage returns are not part of tokens
+================================================================================
+
+echo 1
+redraw " comment
+if x
+  \ && y
+endif
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name))
+  (comment)
+  (if_statement
+    (binary_operation
+      (identifier)
+      (identifier))))

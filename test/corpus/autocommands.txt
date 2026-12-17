@@ -1,0 +1,230 @@
+================================================================================
+Autocommand
+================================================================================
+
+au BufRead,BufNewFile *.txt setlocal tw=78
+autocmd FileType vim,lua call s:f()
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (autocmd_statement
+    (command_name)
+    (au_event_list
+      (au_event)
+      (au_event))
+    (au_pattern)
+    (set_statement
+      (command_name)
+      (set_item
+        (option_name)
+        (set_value))))
+  (autocmd_statement
+    (command_name)
+    (au_event_list
+      (au_event))
+    (au_pattern)
+    (command
+      (command_name)
+      (call_expression
+        (scoped_identifier
+          (scope)
+          (identifier))))))
+
+================================================================================
+Autocommand with a group
+================================================================================
+
+au MyGroup BufRead *.{c,h} echo 1
+autocmd! MyGroup FileType vim echo 1
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (autocmd_statement
+    (command_name)
+    (augroup_name)
+    (au_event_list
+      (au_event))
+    (au_pattern)
+    (command
+      (command_name)
+      (integer_literal)))
+  (autocmd_statement
+    (command_name)
+    (bang)
+    (augroup_name)
+    (au_event_list
+      (au_event))
+    (au_pattern)
+    (command
+      (command_name)
+      (integer_literal))))
+
+================================================================================
+Autocommand options
+================================================================================
+
+au User Foo ++once ++nested echo 1
+au BufEnter * nested echo 1
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (autocmd_statement
+    (command_name)
+    (au_event_list
+      (au_event))
+    (au_pattern)
+    (au_option)
+    (au_option)
+    (command
+      (command_name)
+      (integer_literal)))
+  (autocmd_statement
+    (command_name)
+    (au_event_list
+      (au_event))
+    (au_pattern)
+    (au_option)
+    (command
+      (command_name)
+      (integer_literal))))
+
+================================================================================
+Event names are not case sensitive
+================================================================================
+
+au bufenter,BUFLEAVE * echo 1
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (autocmd_statement
+    (command_name)
+    (au_event_list
+      (au_event)
+      (au_event))
+    (au_pattern)
+    (command
+      (command_name)
+      (integer_literal))))
+
+================================================================================
+Listing and removing autocommands
+================================================================================
+
+au
+au!
+au! MyGroup
+au BufRead
+au! MyGroup BufRead *.c
+au * *.c
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (autocmd_statement
+    (command_name))
+  (autocmd_statement
+    (command_name)
+    (bang))
+  (autocmd_statement
+    (command_name)
+    (bang)
+    (augroup_name))
+  (autocmd_statement
+    (command_name)
+    (au_event_list
+      (au_event)))
+  (autocmd_statement
+    (command_name)
+    (bang)
+    (augroup_name)
+    (au_event_list
+      (au_event))
+    (au_pattern))
+  (autocmd_statement
+    (command_name)
+    (au_event_list
+      (au_event))
+    (au_pattern)))
+
+================================================================================
+Autocommand takes a command sequence
+================================================================================
+
+au BufRead * if a | echo 1 | endif
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (autocmd_statement
+    (command_name)
+    (au_event_list
+      (au_event))
+    (au_pattern)
+    (if_statement
+      (identifier)
+      (command
+        (command_name)
+        (integer_literal)))))
+
+================================================================================
+Autocommand ends at a bar right after the name
+================================================================================
+
+au! | echo 1
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (autocmd_statement
+    (command_name)
+    (bang))
+  (command
+    (command_name)
+    (integer_literal)))
+
+================================================================================
+Autocommand for a buffer
+================================================================================
+
+au! BufWritePre <buffer> call s:fmt()
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (autocmd_statement
+    (command_name)
+    (bang)
+    (au_event_list
+      (au_event))
+    (au_pattern)
+    (command
+      (command_name)
+      (call_expression
+        (scoped_identifier
+          (scope)
+          (identifier))))))
+
+================================================================================
+Autocommand on continuation lines
+================================================================================
+
+au BufRead *.c
+      \ setlocal sw=2
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (autocmd_statement
+    (command_name)
+    (au_event_list
+      (au_event))
+    (au_pattern)
+    (set_statement
+      (command_name)
+      (set_item
+        (option_name)
+        (set_value)))))

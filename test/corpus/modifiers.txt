@@ -1,0 +1,104 @@
+================================================================================
+Modifiers
+================================================================================
+
+silent redraw
+silent! keepjumps normal! gg
+noautocmd vertical botright split foo
+sil exe "x"
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_modifier
+      (command_name))
+    (command_name))
+  (command
+    (command_modifier
+      (command_name)
+      (bang))
+    (command_modifier
+      (command_name))
+    (command_name)
+    (bang)
+    (arguments))
+  (command
+    (command_modifier
+      (command_name))
+    (command_modifier
+      (command_name))
+    (command_modifier
+      (command_name))
+    (command_name)
+    (arguments))
+  (command
+    (command_modifier
+      (command_name))
+    (command_name)
+    (string_literal)))
+
+================================================================================
+Modifier without command
+================================================================================
+
+silent
+vertical
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_modifier
+      (command_name)))
+  (command
+    (command_modifier
+      (command_name))))
+
+================================================================================
+Modifier with range and user command
+================================================================================
+
+silent 1,2d
+keepalt Foo x
+silent 5
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_modifier
+      (command_name))
+    (range)
+    (command_name))
+  (user_command
+    (command_modifier
+      (command_name))
+    (command_name)
+    (arguments))
+  (range_statement
+    (command_modifier
+      (command_name))
+    (range)))
+
+================================================================================
+Filter
+================================================================================
+
+filter /pat/ ls
+filter! pat oldfiles
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_modifier
+      (command_name)
+      (pattern))
+    (command_name))
+  (command
+    (command_modifier
+      (command_name)
+      (bang)
+      (pattern))
+    (command_name)))

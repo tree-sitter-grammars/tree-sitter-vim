@@ -1,0 +1,234 @@
+================================================================================
+Script heredoc
+================================================================================
+
+lua << EOF
+print("a | b")
+\ not a continuation
+EOF
+redraw
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (heredoc
+      (marker_definition)
+      (body)
+      (endmarker)))
+  (command
+    (command_name)))
+
+================================================================================
+Lowercase marker and trim
+================================================================================
+
+python3 << trim endpython
+  import vim
+  endpython
+redraw
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (heredoc
+      (parameter)
+      (marker_definition)
+      (body)
+      (endmarker)))
+  (command
+    (command_name)))
+
+================================================================================
+Without marker the body ends at a dot
+================================================================================
+
+ruby <<
+puts 1
+.
+redraw
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (heredoc
+      (body)
+      (endmarker)))
+  (command
+    (command_name)))
+
+================================================================================
+Script on one line
+================================================================================
+
+lua print(1 << 2)
+lua <x
+py3 import vim | x
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments)))
+
+================================================================================
+Let heredoc
+================================================================================
+
+let x =<< END
+some "text"
+  END is not the end
+END
+redraw
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (let_statement
+    (command_name)
+    (identifier)
+    (heredoc
+      (marker_definition)
+      (body)
+      (endmarker)))
+  (command
+    (command_name)))
+
+================================================================================
+Let heredoc with parameters and comment
+================================================================================
+
+let lines =<< trim eval END " comment
+  a {b}
+  END
+const c =<< eval trim X
+X
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (let_statement
+    (command_name)
+    (identifier)
+    (heredoc
+      (parameter)
+      (parameter)
+      (marker_definition)
+      (comment)
+      (body)
+      (endmarker)))
+  (let_statement
+    (command_name)
+    (identifier)
+    (heredoc
+      (parameter)
+      (parameter)
+      (marker_definition)
+      (endmarker))))
+
+================================================================================
+Empty heredoc
+================================================================================
+
+let x =<< END
+END
+let y =<< trim END
+  END
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (let_statement
+    (command_name)
+    (identifier)
+    (heredoc
+      (marker_definition)
+      (endmarker)))
+  (let_statement
+    (command_name)
+    (identifier)
+    (heredoc
+      (parameter)
+      (marker_definition)
+      (endmarker))))
+
+================================================================================
+Marker named like a parameter
+================================================================================
+
+lua << eval
+text
+eval
+lua << trim
+  text
+  .
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (heredoc
+      (marker_definition)
+      (body)
+      (endmarker)))
+  (command
+    (command_name)
+    (heredoc
+      (parameter)
+      (body)
+      (endmarker))))
+
+================================================================================
+Heredoc in a function
+================================================================================
+
+function Foo()
+  let x =<< trim END
+    endfunction
+  END
+endfunction
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (function_definition
+    (function_declaration
+      (identifier)
+      (parameters))
+    (let_statement
+      (command_name)
+      (identifier)
+      (heredoc
+        (parameter)
+        (marker_definition)
+        (body)
+        (endmarker)))))
+
+================================================================================
+Runs to the end of the file
+================================================================================
+
+lua << EOF
+print(1)
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (heredoc
+      (marker_definition)
+      (body))))

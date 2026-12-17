@@ -1,0 +1,70 @@
+hi! def link Foo Bar
+" <- @keyword
+" ^ @punctuation.special
+"   ^^^ @keyword
+"       ^^^^ @keyword
+"            ^^^ @type
+"                ^^^ @type
+
+hi Foo guifg=#ff0000 gui=NONE
+"  ^^^ @type
+"      ^^^^^ @property
+"            ^^^^^^^ @constant
+"                    ^^^ @property
+
+setlocal nowrap ts=8 path+=a
+" <- @keyword
+"        ^^^^^^ @variable.builtin
+"               ^^ @variable.builtin
+"                 ^ @operator
+"                  ^ @number
+"                        ^^ @operator
+
+syn keyword cType int contained nextgroup=cFoo,@cBar
+" <- @keyword
+"   ^^^^^^^ @keyword
+"           ^^^^^ @type
+"                 ^^^ @string
+"                     ^^^^^^^^^ @property
+"                               ^^^^^^^^^ @property
+"                                         ^^^^ @type
+"                                             ^ @punctuation.delimiter
+"                                              ^^^^^ @type
+
+syn region cString start=+"+ end=+"+me=e-1 keepend
+"   ^^^^^^ @keyword
+"                  ^^^^^ @property
+"                         ^ @string.regexp
+"                                 ^^^^^^ @string.special
+"                                          ^^^^^^^ @property
+
+syn sync minlines=50
+"   ^^^^ @keyword
+"        ^^^^^^^^ @property
+"                 ^^ @number
+
+nnoremap <silent> <Leader>x :call Foo()<CR>
+" <- @keyword
+"        ^^^^^^^^ @constant.builtin
+"                 ^^^^^^^^ @character.special
+"                                      ^^^^ @character.special
+
+an 10.320 &File.&Open<Tab>:e :e<CR>
+" <- @keyword
+"  ^^^^^^ @number
+"                    ^^^^^ @character.special
+
+autocmd! MyGroup BufRead,BufNewFile *.txt ++once echo 1
+" <- @keyword
+"        ^^^^^^^ @module
+"                ^^^^^^^ @constant
+"                        ^^^^^^^^^^ @constant
+"                                   ^^^^^ @string.special
+"                                         ^^^^^^ @keyword.modifier
+"                                                ^^^^ @keyword
+
+command! -nargs=1 Foo echo <args>
+" <- @keyword
+"        ^^^^^^ @property
+"               ^ @constant
+"                 ^^^ @function.macro

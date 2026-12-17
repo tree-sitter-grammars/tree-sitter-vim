@@ -1,0 +1,131 @@
+================================================================================
+Arguments continue on the next line
+================================================================================
+
+let x = [
+      \ 1,
+      \ 2]
+set tw=78
+  \ sw=2
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (let_statement
+    (command_name)
+    (identifier)
+    (list
+      (integer_literal)
+      (integer_literal)))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value))
+    (set_item
+      (option_name)
+      (set_value))))
+
+================================================================================
+Comment between continuation lines
+================================================================================
+
+let x = [
+      \ 1,
+      "\ comment
+      \ 2]
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (let_statement
+    (command_name)
+    (identifier)
+    (list
+      (integer_literal)
+      (line_continuation_comment)
+      (integer_literal))))
+
+================================================================================
+String continued on the next line
+================================================================================
+
+let s = "a
+  \ b" " comment
+call F("a
+  \ | b")
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (let_statement
+    (command_name)
+    (identifier)
+    (string_literal))
+  (comment)
+  (command
+    (command_name)
+    (call_expression
+      (identifier)
+      (string_literal))))
+
+================================================================================
+Continuation starting with an operator
+================================================================================
+
+if a
+  \&& b
+  \|| c
+endif
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (if_statement
+    (binary_operation
+      (binary_operation
+        (identifier)
+        (identifier))
+      (identifier))))
+
+================================================================================
+Next command on a continuation line
+================================================================================
+
+redraw
+  \| echo 1
+  \| redraw
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)))
+
+================================================================================
+Substitute and global
+================================================================================
+
+s/a
+  \ b/c/ | redraw
+g/a
+  \b/d
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (pattern)
+    (command
+      (command_name))))

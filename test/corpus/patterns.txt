@@ -1,0 +1,130 @@
+================================================================================
+Global
+================================================================================
+
+g/pat/d
+g!/pat/s/a/b/ | echo 1
+v#a/b#normal! dd
+g/pat
+g//d
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (pattern)
+    (command
+      (command_name)))
+  (command
+    (command_name)
+    (bang)
+    (pattern)
+    (command
+      (command_name)
+      (arguments))
+    (command
+      (command_name)
+      (integer_literal)))
+  (command
+    (command_name)
+    (pattern)
+    (command
+      (command_name)
+      (bang)
+      (arguments)))
+  (command
+    (command_name)
+    (pattern))
+  (command
+    (command_name)
+    (command
+      (command_name))))
+
+================================================================================
+Delimiter in a collection
+================================================================================
+
+g/a[/]b/d
+g/a\/b/d
+g/a[b/d
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (pattern)
+    (command
+      (command_name)))
+  (command
+    (command_name)
+    (pattern)
+    (command
+      (command_name)))
+  (command
+    (command_name)
+    (pattern)
+    (command
+      (command_name))))
+
+================================================================================
+Substitute
+================================================================================
+
+s/foo/bar/g
+%s#a#b#ge | echo 1
+s/a|b/c/ " comment
+s/a[/"|]b/c/ | redraw
+s/a/b
+s g 3
+&& | redraw
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (range)
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (arguments))
+  (comment)
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)))
+
+================================================================================
+Vimgrep pattern may contain a bar
+================================================================================
+
+vimgrep /a|b/ ** | cw
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)))

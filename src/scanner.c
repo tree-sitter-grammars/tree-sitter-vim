@@ -1,530 +1,1663 @@
+// External scanner for Vimscript.
+//
+// Vimscript is lexed per command: whether `|` ends a command, whether `"`
+// starts a comment and what the arguments look like are all properties of the
+// command (see `do_one_cmd()` and `separate_nextcmd()` in Neovim's
+// ex_docmd.c). The scanner therefore resolves the command name against the
+// table generated from Neovim's sources (commands.h), emits a token for the
+// command's argument class, and then lexes the arguments by that class's rules.
+//
+// Invariants:
+//  - no token spans a line break (line continuations are extras in the grammar)
+//  - no zero-width tokens, except for the implicit end of a block and of the
+//    last line in it, and the range of a command that is only a colon
+//  - `deserialize` with an empty buffer resets all state
+//  - only ASCII classification; input is never copied unbounded
+//
+// The scanner runs before every token, most of which are not its own, so the
+// common paths avoid calls: `eof()` only at a NUL, `mark_end()` once per run of
+// characters, no library calls to look up a command.
+
+#include "tree_sitter/alloc.h"
 #include "tree_sitter/parser.h"
+
+#include <stddef.h>
 #include <string.h>
-#include <wctype.h>
-#include <assert.h>
 
-#define IS_SPACE_TABS(char) ((char) == ' ' || (char) == '\t')
-#define HEREDOC_MARKER_LEN 32
-
-typedef struct {
-  // The EOF markers (but they can be whatever so lex that correctly)
-  char separator;
-  bool ignore_comments;
-  uint8_t marker_len;
-  char heredoc_marker[HEREDOC_MARKER_LEN];
-} Scanner;
-
-typedef struct {
-  char * mandat;               /// Mandatory part of the command
-  char * opt;                  /// Optional part of the command
-  bool ignore_comments_after;  /// Ignore comments until EOL
-} keyword;
-
-#include "keywords.h"
+#include "commands.h"
 
 enum TokenType {
-  NO,
-  INV,
-  CMD_SEPARATOR,
-  LINE_CONTINUATION,
-  SCRIPT_HEREDOC_MARKER,
-  LET_HEREDOC_MARKER,
-  HEREDOC_END,
-  SEP_FIRST,
-  SEP,
-  SCOPE_DICT,
-  SCOPE,
-  STRING,
   COMMENT,
-  LINE_CONTINUATION_COMMENT,
-  BANG_FILTER,
-  // Many many many many keywords that are impossible to lex otherwise, see
-  // src/keywords.h
-  KEYWORDS_BASE
+  SHEBANG,
+  RANGE,
+  BANG,
+  // One command name token per argument class, in `CommandClass` order.
+  NAME_BASE,
+  NAME_END = NAME_BASE + CLASS_UNKNOWN,
+  ARG_BAR_COMMENT,
+  ARG_BAR,
+  ARG_LINE,
+  ARG_SUBSTITUTE,
+  ARG_USER,
+  PATTERN_OPEN,
+  PATTERN,
+  PATTERN_CLOSE,
+  FILTER_PATTERN,
+  VIM9_DEFINITION,
+  HEREDOC_OPEN,
+  HEREDOC_PARAMETER,
+  HEREDOC_MARKER,
+  BLOCK_NEWLINE,
+  HEREDOC_BODY,
+  HEREDOC_END,
+  KEYMAP_BODY,
+  STRING,
+  STRING_OPEN,
+  STRING_MIDDLE,
+  STRING_CLOSE,
+  IMMEDIATE_STRING,
+  INTERPOLATION_START,
+  INTERPOLATION_CONTENT,
+  INTERPOLATION_END,
+  LAMBDA_OPEN,
+  FIELD_DOT,
+  IMPLICIT_END,
+  LINE_END,
+  GROUP_COMMA,
+  GROUP_TRAILING_COMMA,
+  AU_GROUP,
+  AU_EVENT,
+  AU_OPTION,
+  ERROR_SENTINEL,
 };
 
-// TODO(clason): remove when added to tree-sitter's WASM stdlib
-static inline bool _iswpunct(wint_t wch) {
-  return (wch >= 33 && wch <= 47) ||
-         (wch >= 58 && wch <= 64) ||
-         (wch >= 91 && wch <= 96) ||
-         (wch >= 123 && wch <= 126);
+// Longer heredoc markers are compared by their first characters and length.
+#define MARKER_MAX 32
+
+enum SubstituteStage {
+  SUB_START,
+  SUB_PATTERN,
+  SUB_REPLACEMENT,
+  SUB_FLAGS,
+};
+
+// Interpolated strings can be nested through their `{expr}` parts.
+#define INTERPOLATION_MAX 4
+
+// Blocks nested deeper than this are parsed as plain commands.
+#define BLOCK_MAX 64
+
+enum BlockKind {
+  BLOCK_NONE,
+  BLOCK_IF,
+  BLOCK_WHILE,
+  BLOCK_FOR,
+  BLOCK_TRY,
+  BLOCK_FUNCTION,
+  BLOCK_AUGROUP,
+};
+
+typedef struct {
+  // The current command
+  uint8_t flags;         // CMD_FLAG_* of the current command
+  bool pending_bang;     // the command name was just lexed and accepts `!`
+  bool arg_started;      // an argument fragment was already lexed
+  bool shell;            // arguments are a shell command
+  bool no_comment;       // a `"` in the arguments does not start a comment
+  bool trim;             // the heredoc end marker may be indented
+  uint8_t sub_stage;     // progress through `:s` arguments
+  uint8_t quote;         // delimiter of a string continued on the next line
+  uint8_t interpolation_depth;
+  uint8_t interpolation[INTERPOLATION_MAX];  // delimiters of open interpolated strings
+  uint8_t marker_len;    // 0: not in a heredoc
+  uint32_t delimiter;    // current pattern delimiter
+  // Open blocks, which outlive a command
+  bool ended;              // the last line of the file was ended
+  bool pending_end;        // a block was ended implicitly: the line it is on ends too
+  uint8_t block_overflow;  // open blocks beyond BLOCK_MAX, which are not tracked
+  uint8_t block_depth;
+  // Only the used part of these is ever read, so they need not be cleared.
+  uint8_t blocks[BLOCK_MAX];
+  uint32_t marker[MARKER_MAX];
+} Scanner;
+
+static inline void reset(Scanner *s) { memset(s, 0, offsetof(Scanner, blocks)); }
+
+static inline void reset_command(Scanner *s) { memset(s, 0, offsetof(Scanner, ended)); }
+
+void *tree_sitter_vim_external_scanner_create(void) { return ts_calloc(1, sizeof(Scanner)); }
+
+void tree_sitter_vim_external_scanner_destroy(void *payload) { ts_free(payload); }
+
+// The state is stored with every external token. Tree-sitter keeps up to 24
+// bytes of it inline and allocates anything longer, so the common case is kept
+// short: three bytes, half a byte for each open block, and the rest only while
+// it is in use.
+enum {
+  STATE_PENDING_BANG = 1,
+  STATE_ARG_STARTED = 2,
+  STATE_SHELL = 4,
+  STATE_NO_COMMENT = 8,
+  STATE_TRIM = 16,
+  STATE_ENDED = 32,
+  STATE_PENDING_END = 64,
+  STATE_EXTRA = 128,
+};
+
+#define STATE_SIZE 3
+#define STATE_EXTRA_SIZE 9
+
+unsigned tree_sitter_vim_external_scanner_serialize(void *payload, char *buffer) {
+  const Scanner *s = (const Scanner *)payload;
+  bool extra = s->sub_stage != 0 || s->quote != 0 || s->interpolation_depth != 0 ||
+               s->block_overflow != 0 || s->marker_len != 0 || s->delimiter != 0;
+  unsigned n = 0;
+  buffer[n++] = (char)((s->pending_bang ? STATE_PENDING_BANG : 0) | (s->arg_started ? STATE_ARG_STARTED : 0) |
+                       (s->shell ? STATE_SHELL : 0) | (s->no_comment ? STATE_NO_COMMENT : 0) |
+                       (s->trim ? STATE_TRIM : 0) | (s->ended ? STATE_ENDED : 0) |
+                       (s->pending_end ? STATE_PENDING_END : 0) | (extra ? STATE_EXTRA : 0));
+  buffer[n++] = (char)s->flags;
+  buffer[n++] = (char)s->block_depth;
+  for (unsigned i = 0; i < s->block_depth; i += 2) {
+    uint8_t second = i + 1 < s->block_depth ? s->blocks[i + 1] : 0;
+    buffer[n++] = (char)(s->blocks[i] | (second << 4));
+  }
+  if (!extra) {
+    return n;
+  }
+  uint8_t interpolation = s->interpolation_depth;
+  for (unsigned i = 0; i < s->interpolation_depth; i++) {
+    if (s->interpolation[i] == '"') {
+      interpolation |= (uint8_t)(8 << i);
+    }
+  }
+  buffer[n++] = (char)s->sub_stage;
+  buffer[n++] = (char)s->quote;
+  buffer[n++] = (char)interpolation;
+  buffer[n++] = (char)s->block_overflow;
+  buffer[n++] = (char)s->marker_len;
+  memcpy(buffer + n, &s->delimiter, sizeof(uint32_t));
+  n += (unsigned)sizeof(uint32_t);
+  unsigned stored = s->marker_len < MARKER_MAX ? s->marker_len : MARKER_MAX;
+  memcpy(buffer + n, s->marker, stored * sizeof(uint32_t));
+  return n + stored * (unsigned)sizeof(uint32_t);
 }
 
-void *tree_sitter_vim_external_scanner_create() {
-  Scanner *s = (Scanner *)malloc(sizeof(Scanner));
-  s->separator = '\0';
-  s->marker_len = 0;
-  s->ignore_comments = false;
-  memset(s->heredoc_marker, '\0', HEREDOC_MARKER_LEN);
-
-  return (void *)s;
-}
-
-void tree_sitter_vim_external_scanner_destroy(void *payload) {
-  Scanner *s = (Scanner *)payload;
-
-  free(s);
-}
-
-/// Serialize / deserialize
-//
-// Memory layout is :
-//
-// [ marker_len, marker ... (marker_len size) ]
-
-#define SC_IGNORE_COMMENTS 0
-#define SC_PAIRED_SEP 1
-#define SC_MARK_LEN 2
-#define SC_MARK 3
-
-
-unsigned int tree_sitter_vim_external_scanner_serialize(void *payload,
-                                                        char *buffer) {
-  Scanner *s = (Scanner *)payload;
-  buffer[SC_PAIRED_SEP] = s->separator;
-  buffer[SC_IGNORE_COMMENTS] = s->ignore_comments;
-  buffer[SC_MARK_LEN] = s->marker_len;
-
-  strncpy(buffer + SC_MARK, s->heredoc_marker, s->marker_len);
-
-  return s->marker_len + SC_MARK;
-}
-
-void tree_sitter_vim_external_scanner_deserialize(void *payload,
-                                                  const char *buffer,
+void tree_sitter_vim_external_scanner_deserialize(void *payload, const char *buffer,
                                                   unsigned length) {
-  if (length == 0) {
+  Scanner *s = (Scanner *)payload;
+  reset(s);
+  if (length < STATE_SIZE) {
     return;
   }
-
-  Scanner *s = (Scanner *)payload;
-  s->ignore_comments = buffer[SC_IGNORE_COMMENTS];
-  s->separator = buffer[SC_PAIRED_SEP];
-  s->marker_len = buffer[SC_MARK_LEN];
-
-  // Sanity check, just to be sure
-  assert(s->marker_len + SC_MARK == length);
-  assert(s->marker_len < HEREDOC_MARKER_LEN);
-
-  if (s->marker_len > 0) {
-    strncpy(s->heredoc_marker, buffer + SC_MARK, s->marker_len);
+  uint8_t bits = (uint8_t)buffer[0];
+  uint8_t depth = (uint8_t)buffer[2];
+  unsigned n = STATE_SIZE + (depth + 1u) / 2;
+  if (depth > BLOCK_MAX || length < n) {
+    return;
   }
-}
-
-static void advance(TSLexer *lexer, bool skip) { lexer->advance(lexer, skip); }
-
-static void skip_space_tabs(TSLexer *lexer) {
-  while (IS_SPACE_TABS(lexer->lookahead)) {
-    advance(lexer, true);
+  s->pending_bang = (bits & STATE_PENDING_BANG) != 0;
+  s->arg_started = (bits & STATE_ARG_STARTED) != 0;
+  s->shell = (bits & STATE_SHELL) != 0;
+  s->no_comment = (bits & STATE_NO_COMMENT) != 0;
+  s->trim = (bits & STATE_TRIM) != 0;
+  s->ended = (bits & STATE_ENDED) != 0;
+  s->pending_end = (bits & STATE_PENDING_END) != 0;
+  s->flags = (uint8_t)buffer[1];
+  s->block_depth = depth;
+  for (unsigned i = 0; i < depth; i++) {
+    uint8_t pair = (uint8_t)buffer[STATE_SIZE + i / 2];
+    s->blocks[i] = i % 2 == 0 ? pair & 15 : pair >> 4;
   }
-}
-
-static bool check_prefix(TSLexer *lexer, char *prefix, unsigned int prefix_len,
-                  enum TokenType token) {
-  for (unsigned int i = 0; i < prefix_len; i++) {
-    if (lexer->lookahead == prefix[i]) {
-      advance(lexer, false);
-    } else {
-      return false;
+  if (!(bits & STATE_EXTRA)) {
+    if (length != n) {
+      reset(s);
     }
+    return;
   }
-
-  lexer->result_symbol = token;
-  return true;
+  if (length < n + STATE_EXTRA_SIZE) {
+    reset(s);
+    return;
+  }
+  uint8_t interpolation = (uint8_t)buffer[n + 2];
+  s->sub_stage = (uint8_t)buffer[n];
+  s->quote = (uint8_t)buffer[n + 1];
+  s->interpolation_depth = interpolation & 7;
+  s->block_overflow = (uint8_t)buffer[n + 3];
+  s->marker_len = (uint8_t)buffer[n + 4];
+  memcpy(&s->delimiter, buffer + n + 5, sizeof(uint32_t));
+  n += STATE_EXTRA_SIZE;
+  unsigned stored = s->marker_len < MARKER_MAX ? s->marker_len : MARKER_MAX;
+  if (s->interpolation_depth > INTERPOLATION_MAX || length != n + stored * sizeof(uint32_t)) {
+    reset(s);
+    return;
+  }
+  for (unsigned i = 0; i < s->interpolation_depth; i++) {
+    s->interpolation[i] = (interpolation & (8 << i)) ? '"' : '\'';
+  }
+  memcpy(s->marker, buffer + n, stored * sizeof(uint32_t));
 }
 
-static bool try_lex_heredoc_marker(Scanner *scanner, TSLexer *lexer)
-{
-  char marker[UINT8_MAX] = { '\0' };
-  uint16_t marker_len = 0;
+// Character classes (ASCII only, like Vim's command parser)
 
-  if (iswlower(lexer->lookahead)) {
-    return false;
-  }
+static inline bool is_lower(int32_t c) { return c >= 'a' && c <= 'z'; }
+static inline bool is_upper(int32_t c) { return c >= 'A' && c <= 'Z'; }
+static inline bool is_alpha(int32_t c) { return is_lower(c) || is_upper(c); }
+static inline bool is_digit(int32_t c) { return c >= '0' && c <= '9'; }
+static inline bool is_alnum(int32_t c) { return is_alpha(c) || is_digit(c); }
+static inline bool is_blank(int32_t c) { return c == ' ' || c == '\t' || c == '\r'; }
 
-  // We should be at the start of the script marker
-  // Note that :let-heredocs do not allow for spaces in the endmarker
-  while ((!IS_SPACE_TABS(lexer->lookahead)) && lexer->lookahead && lexer->lookahead != '\n' && lexer->lookahead != '\r' && marker_len < HEREDOC_MARKER_LEN) {
-    marker[marker_len] = lexer->lookahead;
-    marker_len++;
-    advance(lexer, false);
-  }
+// The lookahead is 0 at the end of the file, so `eof()` is only called then.
+static inline bool at_eof(TSLexer *lexer) { return lexer->lookahead == 0 && lexer->eof(lexer); }
 
-  if (marker_len == HEREDOC_MARKER_LEN || marker_len == 0) {
-    return false;
-  }
+static inline bool at_eol(TSLexer *lexer) { return lexer->lookahead == '\n' || at_eof(lexer); }
 
-  strncpy(scanner->heredoc_marker, marker, marker_len);
-  scanner->marker_len = marker_len;
-  memset(scanner->heredoc_marker + marker_len, '\0', HEREDOC_MARKER_LEN - marker_len);
-
-  return true;
-}
-
-static bool is_valid_string_delim(char c) {
-  return c == '\'' || c == '"';
-}
-
-static bool lex_literal_string(TSLexer *lexer) {
-  while (true) {
-    if(lexer->lookahead == '\'') {
-      // Maybe end of string, but not sure, it could be double quote
-      advance(lexer, false);
-      if (lexer->lookahead == '\'') {
-        advance(lexer, false);
-      } else {
-        lexer->result_symbol = STRING;
-        lexer->mark_end(lexer);
-        return true;
-      }
-    } else if (lexer->lookahead == '\n' || lexer->lookahead == '\r') {
-      // Not sure at this point, look after that if there's not a \\ character
-      lexer->mark_end(lexer);
-      if (lexer->lookahead == '\r') {
-          advance(lexer, true);
-          if (lexer->lookahead == '\n') {
-              advance(lexer, true);
-          }
-      } else {
-          advance(lexer, true);
-      }
-      skip_space_tabs(lexer);
-      if (lexer->lookahead != '\\') {
-        // Was an invalid end...
-        return false;
-      }
-    } else if (lexer->lookahead == '\0') {
-      return false;
-    } else {
-      advance(lexer, false);
-    }
-  }
-}
-
-// FIXME: this does not support comments like `" Hello "mister" how are you ?`
-static bool lex_escapable_string(TSLexer *lexer) {
-  while (true) {
-    if (lexer->lookahead == '\\') {
-      advance(lexer, false);
-      advance(lexer, false);
-    } else if (lexer->lookahead == '"') {
-      advance(lexer, false);
-      lexer->mark_end(lexer);
-      lexer->result_symbol = STRING;
+// Commands whose name is not a word: `:@`, `:!`, `:=`, `:>`, `:<`, `:&`, `:~`, `:#`
+static inline bool is_symbol_command(int32_t c) {
+  switch (c) {
+    case '@': case '!': case '=': case '>': case '<': case '&': case '~': case '#':
       return true;
-    } else if (lexer->lookahead == '\n' || lexer->lookahead == '\r') {
-      // Not sure at this point, look after that if there's not a \\ character
-      lexer->mark_end(lexer);
-      if (lexer->lookahead == '\r') {
-          advance(lexer, false);
-          if (lexer->lookahead == '\n') {
-              advance(lexer, false);
-          }
-      } else {
-          advance(lexer, false);
-      }
-      skip_space_tabs(lexer);
-      if (lexer->lookahead != '\\') {
-        // Was a comment...
-        lexer->mark_end(lexer);
-        lexer->result_symbol = COMMENT;
-        return true;
-      }
-    } else if (lexer->lookahead == '\0') {
-      return false;
-    } else {
-      advance(lexer, false);
-    }
-  }
-}
-
-static bool lex_string(TSLexer *lexer) {
-  char string_delim;
-
-  if (!is_valid_string_delim(lexer->lookahead)) {
-    return false;
-  }
-
-  string_delim = lexer->lookahead;
-  advance(lexer, false);
-
-  switch (string_delim) {
-    case '"':
-      return lex_escapable_string(lexer);
-    case '\'':
-      return lex_literal_string(lexer);
     default:
-      assert(0);
+      return false;
   }
 }
 
-static bool try_lex_keyword(char *possible, keyword keyword) {
-  if (strlen(possible) > strlen(keyword.mandat) + strlen(keyword.opt)) {
-    return false;
+static inline bool is_range_start(int32_t c) {
+  if (is_digit(c)) {
+    return true;
   }
+  switch (c) {
+    case '.': case '$': case '%': case '\'': case '/': case '?': case '-': case '+': case ',':
+    case ';': case '\\': case '*':
+      return true;
+    default:
+      return false;
+  }
+}
 
-  // Try lexing mandatory part
-  size_t i;
-  for (i = 0; keyword.mandat[i] && possible[i]; i++) {
-    if (possible[i] != keyword.mandat[i]) {
+static inline void advance(TSLexer *lexer) { lexer->advance(lexer, false); }
+
+static inline void skip_blanks(TSLexer *lexer) {
+  while (is_blank(lexer->lookahead)) {
+    lexer->advance(lexer, true);
+  }
+}
+
+// Consumes the rest of the line; a trailing carriage return is left out.
+static void consume_line(TSLexer *lexer) {
+  bool pending = false;  // characters after the marked end belong to the token
+  while (!at_eol(lexer)) {
+    if (lexer->lookahead != '\r') {
+      pending = true;
+    } else if (pending) {
+      lexer->mark_end(lexer);
+      pending = false;
+    }
+    advance(lexer);
+  }
+  if (pending) {
+    lexer->mark_end(lexer);
+  }
+}
+
+// Consumes a backslash and the character it escapes.
+static inline void consume_escape(TSLexer *lexer) {
+  advance(lexer);
+  if (!at_eol(lexer)) {
+    advance(lexer);
+  }
+}
+
+// Consumes up to and including the next unescaped `delimiter` on this line.
+static void consume_delimited(TSLexer *lexer, int32_t delimiter) {
+  while (!at_eol(lexer)) {
+    if (lexer->lookahead == '\\') {
+      consume_escape(lexer);
+    } else if (lexer->lookahead == delimiter) {
+      advance(lexer);
+      return;
+    } else {
+      advance(lexer);
+    }
+  }
+}
+
+// Consumes a `[...]` collection in a pattern, in which the pattern delimiter
+// has no special meaning. Without a closing bracket this consumes the line.
+static void consume_collection(TSLexer *lexer) {
+  advance(lexer);
+  if (lexer->lookahead == '^') {
+    advance(lexer);
+  }
+  if (lexer->lookahead == ']') {
+    advance(lexer);
+  }
+  consume_delimited(lexer, ']');
+}
+
+// Consumes a pattern up to and including its closing delimiter.
+static void consume_pattern(TSLexer *lexer, int32_t delimiter) {
+  while (!at_eol(lexer)) {
+    if (lexer->lookahead == '\\') {
+      consume_escape(lexer);
+    } else if (lexer->lookahead == '[') {
+      consume_collection(lexer);
+    } else if (lexer->lookahead == delimiter) {
+      advance(lexer);
+      return;
+    } else {
+      advance(lexer);
+    }
+  }
+}
+
+// Ranges, see `skip_range()`.
+
+static bool scan_range(TSLexer *lexer) {
+  bool found = false;
+  for (;;) {
+    int32_t c = lexer->lookahead;
+    if (c == ' ' || c == '\t') {
+      advance(lexer);
+      continue;
+    }
+    if (is_digit(c) || c == '.' || c == '$' || c == '%' || c == '-' || c == '+' || c == ',' ||
+        c == ';') {
+      advance(lexer);
+    } else if (c == '\'') {
+      advance(lexer);
+      if (!at_eol(lexer)) {
+        advance(lexer);
+      }
+    } else if (c == '/' || c == '?') {
+      advance(lexer);
+      consume_pattern(lexer, c);
+    } else if (c == '\\') {
+      advance(lexer);
+      c = lexer->lookahead;
+      if (c != '/' && c != '?' && c != '&') {
+        return found;
+      }
+      advance(lexer);
+    } else {
+      break;
+    }
+    lexer->mark_end(lexer);
+    found = true;
+  }
+  if (lexer->lookahead == '*') {
+    advance(lexer);
+    lexer->mark_end(lexer);
+    found = true;
+  }
+  return found;
+}
+
+// Command names, see `find_ex_command()`.
+
+#define WORD_MAX 32
+
+// This runs for every command, so it avoids calls to `memcmp()`.
+static inline bool has_prefix(const char *name, const char *word, unsigned len) {
+  for (unsigned i = 0; i < len; i++) {
+    if (name[i] != word[i]) {
       return false;
     }
   }
-
-  // The mandatory part is not complete
-  if (keyword.mandat[i] && !possible[i])
-    return false;
-
-  size_t mandat_len = i;
-  // Now try lexing optional part
-  for (size_t i = 0; keyword.opt[i] && possible[mandat_len + i]; i++) {
-    if (possible[mandat_len + i] != keyword.opt[i]) {
-      return false;
-    }
-  }
-
   return true;
 }
 
-static bool scope_correct(TSLexer *lexer) {
-  const char *SCOPES = "lbstvwg<";
-  for (size_t i = 0; SCOPES[i]; i++) {
-    if (lexer->lookahead == SCOPES[i]) {
-      return true;
+// `word` starts with a lowercase letter. The modifiers are sorted by name.
+static const VimCommand *find_modifier(const char *word, unsigned len) {
+  unsigned letter = (unsigned)(word[0] - 'a');
+  for (unsigned i = vim_modifier_index[letter]; i < vim_modifier_index[letter + 1]; i++) {
+    const VimCommand *mod = &vim_modifiers[i];
+    if (len >= mod->minlen && len <= mod->len && has_prefix(mod->name, word, len)) {
+      return mod;
     }
   }
+  return NULL;
+}
 
+// The first command in table order that starts with the word. The search
+// starts at the first command with the same two letters, since no earlier one
+// can match.
+static const VimCommand *find_command(const char *word, unsigned len) {
+  char first = word[0];
+  unsigned start = VIM_COMMAND_FIRST_OTHER;
+  if (is_lower(first)) {
+    start = len > 1 && is_lower(word[1]) ? vim_command_index2[first - 'a'][word[1] - 'a']
+                                         : vim_command_index[first - 'a'];
+  }
+  for (unsigned i = start; i < VIM_COMMAND_COUNT; i++) {
+    const VimCommand *cmd = &vim_commands[i];
+    if (cmd->name[0] != first) {
+      if (is_lower(first)) {
+        break;
+      }
+      continue;
+    }
+    if (len <= cmd->len && has_prefix(cmd->name, word, len)) {
+      return cmd;
+    }
+  }
+  return NULL;
+}
+
+// `:k` and `:s` may be followed directly by their argument, see `one_letter_cmd()`.
+static bool is_one_letter_command(const char *w) {
+  if (w[0] == 'k') {
+    return w[1] != 'e' || w[2] != 'e';
+  }
+  if (w[0] == 's') {
+    return (w[1] == 'c' &&
+            (w[2] == 0 || (w[2] != 's' && w[2] != 'r' && (w[3] == 0 || (w[3] != 'i' && w[4] != 'p'))))) ||
+           w[1] == 'g' || (w[1] == 'i' && w[2] != 'm' && w[2] != 'l' && w[2] != 'g') || w[1] == 'I' ||
+           (w[1] == 'r' && w[2] != 'e');
+  }
   return false;
 }
 
-static bool lex_scope(TSLexer *lexer) {
-  if (!scope_correct(lexer)) {
+// `:dl`, `:delp` etc. are `:delete` with a print flag.
+static bool is_delete_with_flag(const char *w, unsigned len) {
+  static const char delete[] = "delete";
+  if (len < 2 || len > 7 || (w[len - 1] != 'l' && w[len - 1] != 'p')) {
     return false;
   }
+  unsigned i = 0;
+  while (i < len && i < 6 && w[i] == delete[i]) {
+    i++;
+  }
+  return i == len - 1;
+}
 
-  if (lexer->lookahead == '<') {
-    advance(lexer, false);
-    const char sid[4 + 1] = "SID>";
-    for (size_t i = 0; sid[i] && lexer->lookahead; i++) {
-      if (lexer->lookahead != sid[i]) {
-        return false;
+static void begin_command(Scanner *s, uint8_t flags) {
+  reset_command(s);
+  s->flags = flags;
+  s->pending_bang = (flags & CMD_FLAG_BANG) != 0;
+}
+
+// Consumes a Vim9 `:def` function up to and including its `:enddef`.
+static void consume_vim9_definition(TSLexer *lexer) {
+  unsigned depth = 1;
+  for (;;) {
+    consume_line(lexer);
+    if (at_eof(lexer)) {
+      return;
+    }
+    advance(lexer);  // newline
+    while (is_blank(lexer->lookahead)) {
+      advance(lexer);
+    }
+    char word[8] = {0};
+    unsigned len = 0;
+    while (is_alpha(lexer->lookahead)) {
+      if (len < sizeof(word) - 1) {
+        word[len] = (char)lexer->lookahead;
       }
-      advance(lexer, false);
+      len++;
+      advance(lexer);
     }
-    lexer->result_symbol = SCOPE;
-    return true;
-  } else {
-    advance(lexer, false);
-
-    if (lexer->lookahead != ':') {
-      return false;
+    if (len == 6 && memcmp(word, "enddef", 6) == 0) {
+      if (--depth == 0) {
+        lexer->mark_end(lexer);
+        return;
+      }
+    } else if (len == 3 && memcmp(word, "def", 3) == 0) {
+      depth++;
     }
-    advance(lexer, false);
-
-    if (iswalnum(lexer->lookahead) || lexer->lookahead == '{' || lexer->lookahead == '_') {
-      lexer->result_symbol = SCOPE;
-    } else {
-      lexer->result_symbol = SCOPE_DICT;
-    }
-
-    return true;
   }
 }
 
-bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer,
-                                           const bool *valid_symbols) {
-  Scanner *s = (Scanner *)payload;
-  assert(valid_symbols[LINE_CONTINUATION]);
+// Blocks
+//
+// The scanner keeps a stack of the open blocks, so that a command like
+// `:endif` is only special where it closes something. Anywhere else it is an
+// ordinary command, and a missing one does not derail the rest of the file:
+// a block is ended implicitly by the end of an enclosing block or of the file.
 
-  skip_space_tabs(lexer);
-  if (!lexer->lookahead) {
-    return false;
+// The kind of block that a command opens, continues or closes.
+static uint8_t block_kind(uint8_t cls) {
+  switch (cls) {
+    case CLASS_IF:
+    case CLASS_ELSEIF:
+    case CLASS_ELSE:
+    case CLASS_ENDIF:
+      return BLOCK_IF;
+    case CLASS_WHILE:
+    case CLASS_ENDWHILE:
+      return BLOCK_WHILE;
+    case CLASS_FOR:
+    case CLASS_ENDFOR:
+      return BLOCK_FOR;
+    case CLASS_TRY:
+    case CLASS_CATCH:
+    case CLASS_FINALLY:
+    case CLASS_ENDTRY:
+      return BLOCK_TRY;
+    case CLASS_FUNCTION:
+    case CLASS_ENDFUNCTION:
+      return BLOCK_FUNCTION;
+    case CLASS_AUGROUP:
+    case CLASS_ENDAUGROUP:
+      return BLOCK_AUGROUP;
+    default:
+      return BLOCK_NONE;
   }
+}
 
-  // Not sure about the punctuation here...
-  if (valid_symbols[SEP_FIRST] && _iswpunct(lexer->lookahead)) {
-    s->separator = lexer->lookahead;
-    advance(lexer, false);
-    s->ignore_comments = true;
-    lexer->result_symbol = SEP_FIRST;
-    return true;
-  } else if (valid_symbols[SEP] && s->separator == lexer->lookahead) {
-    // No need to check for s->separator == 0 above because we know
-    // lexer->lookahead is != 0
-    advance(lexer, false);
-    s->ignore_comments = false;
-    lexer->result_symbol = SEP;
-    return true;
+// The class of a block command where it is not part of a block.
+static uint8_t plain_class(uint8_t cls) {
+  switch (cls) {
+    case CLASS_IF:
+    case CLASS_ELSEIF:
+    case CLASS_WHILE:
+      return CLASS_EXPR;
+    case CLASS_FOR:
+    case CLASS_CATCH:
+    case CLASS_FUNCTION:
+      return CLASS_LINE;
+    default:
+      return CLASS_BAR_COMMENT;
   }
+}
 
-  if (valid_symbols[BANG_FILTER] && lexer->lookahead == '!') {
-    advance(lexer, false);
-    s->ignore_comments = true;
-    lexer->result_symbol = BANG_FILTER;
-    return true;
-  }
+#define IMPLICIT_END_FOUND (-1)
 
-  // options can be inverted by prepending a 'no' or 'inv'
-  if (valid_symbols[NO] && lexer->lookahead == 'n') {
-    return check_prefix(lexer, "no", 2, NO);
-  } else if (valid_symbols[INV] && lexer->lookahead == 'i') {
-    return check_prefix(lexer, "inv", 3, INV);
-  }
+// Decides what a block command is here and marks the end of its name. Returns
+// its class, or `IMPLICIT_END_FOUND` if an open block has to end first; the
+// token is empty then.
+static int scan_block_command(Scanner *s, TSLexer *lexer, const bool *valid, uint8_t cls) {
+  bool opens = cls == CLASS_IF || cls == CLASS_WHILE || cls == CLASS_FOR || cls == CLASS_TRY ||
+               cls == CLASS_FUNCTION || cls == CLASS_AUGROUP;
+  bool marked = false;
 
-  // cmd separator and | this is not trivial at all because of how line
-  // continuations are handled after encoutering an EOL :
-  //  - Next line starts by a `\\` ?
-  //    - Yes : is next character `/` or `?` ?
-  //      - Yes : Next line is another command (preceded by a range)
-  //      - No : This is a line continuation
-  //    - No : Next line is another command.
-  //
-  // This ambiguity forces us to use the mark_end function and lookahead more
-  // than just past the final newline and indentationg character.
-  if (lexer->lookahead == '\n' || lexer->lookahead == '\r') {
-      if (lexer->lookahead == '\r') {
-          advance(lexer, false);
-          if (lexer->lookahead == '\n') {
-              advance(lexer, false);
-          }
-      } else {
-          advance(lexer, false);
-      }
+  if (cls == CLASS_FUNCTION) {
+    // Without a parameter list, `:function` lists functions.
     lexer->mark_end(lexer);
-    skip_space_tabs(lexer);
+    marked = true;
+    while (!at_eol(lexer) && lexer->lookahead != '(') {
+      advance(lexer);
+    }
+    if (at_eol(lexer)) {
+      return CLASS_LINE;
+    }
+  } else if (cls == CLASS_AUGROUP) {
+    lexer->mark_end(lexer);
+    marked = true;
+    if (lexer->lookahead == '!') {
+      return CLASS_BAR_COMMENT;  // deletes the group
+    }
+    while (is_blank(lexer->lookahead)) {
+      advance(lexer);
+    }
+    static const char end[] = "end";
+    unsigned len = 0;
+    while (len < 3 && (lexer->lookahead | 0x20) == end[len]) {
+      len++;
+      advance(lexer);
+    }
+    if (len == 3 && !is_alnum(lexer->lookahead) && lexer->lookahead != '_') {
+      cls = CLASS_ENDAUGROUP;
+      opens = false;
+    }
+  }
 
-    if (lexer->lookahead == '\\') {
-      // You think this is a line continuation ? It might not
-      advance(lexer, false);
+  if (opens) {
+    if (!marked) {
+      lexer->mark_end(lexer);
+    }
+    if (!valid[NAME_BASE + cls]) {
+      return plain_class(cls);
+    }
+    if (s->block_depth == BLOCK_MAX) {
+      if (s->block_overflow < UINT8_MAX) {
+        s->block_overflow++;
+      }
+      return plain_class(cls);
+    }
+    s->blocks[s->block_depth++] = block_kind(cls);
+    return cls;
+  }
 
-      if (lexer->lookahead == '/'
-          || lexer->lookahead == '?'
-          || lexer->lookahead == '&') {
-        // Actually this might be a range before a command
-        if (valid_symbols[CMD_SEPARATOR]) {
-          lexer->result_symbol = CMD_SEPARATOR;
-          s->ignore_comments = false;
+  bool closes = cls != CLASS_ELSEIF && cls != CLASS_ELSE && cls != CLASS_CATCH && cls != CLASS_FINALLY;
+  uint8_t kind = block_kind(cls);
+  unsigned open = s->block_depth;  // index of the innermost open block of this kind, plus one
+  while (open > 0 && s->blocks[open - 1] != kind) {
+    open--;
+  }
+
+  if (s->block_overflow > 0) {
+    if (closes) {
+      s->block_overflow--;
+    }
+  } else if (open == s->block_depth && open > 0) {
+    if (valid[NAME_BASE + cls]) {
+      if (closes) {
+        s->block_depth--;
+      }
+      if (!marked) {
+        lexer->mark_end(lexer);
+      }
+      return cls;
+    }
+  } else if (open > 0 && !marked && valid[IMPLICIT_END]) {
+    // Blocks inside the one that this command belongs to were not closed.
+    s->block_depth--;
+    s->pending_end = true;
+    return IMPLICIT_END_FOUND;
+  }
+  if (!marked) {
+    lexer->mark_end(lexer);
+  }
+  return plain_class(cls);
+}
+
+static bool scan_command_name(Scanner *s, TSLexer *lexer, const bool *valid) {
+  int32_t c = lexer->lookahead;
+
+  if (!is_alpha(c)) {
+    if (!is_symbol_command(c)) {
+      return false;
+    }
+    advance(lexer);
+    if (c == '#' && lexer->lookahead == '!' && valid[SHEBANG]) {
+      consume_line(lexer);
+      lexer->result_symbol = SHEBANG;
+      return true;
+    }
+    lexer->mark_end(lexer);
+    char name[2] = {(char)c, 0};
+    const VimCommand *cmd = find_command(name, 1);
+    if (cmd == NULL || !valid[NAME_BASE + cmd->cls]) {
+      return false;
+    }
+    begin_command(s, cmd->flags & (uint8_t)~CMD_FLAG_BANG);
+    if (cmd->cls == CLASS_SUBSTITUTE) {
+      s->sub_stage = SUB_FLAGS;  // `:&&`, `:~&`: no pattern
+    }
+    lexer->result_symbol = (TSSymbol)(NAME_BASE + cmd->cls);
+    return true;
+  }
+
+  // Zero-padded so the quirk checks can look past the end of the word.
+  char word[WORD_MAX + 8] = {0};
+  unsigned len = 0;
+  if (valid[IMPLICIT_END]) {
+    lexer->mark_end(lexer);  // an implicit end of a block is an empty token
+  }
+  while (is_alpha(lexer->lookahead) ||
+         (len >= 2 && word[0] == 'p' && word[1] == 'y' && is_digit(lexer->lookahead))) {
+    if (c == 'd') {
+      lexer->mark_end(lexer);  // trails by one character, for `:dl`
+    }
+    if (len < WORD_MAX) {
+      word[len] = (char)lexer->lookahead;
+    }
+    len++;
+    advance(lexer);
+    if (len == 1 && (c == 'k' || c == 's')) {
+      lexer->mark_end(lexer);  // for one-letter commands
+    }
+  }
+
+  uint8_t cls = CLASS_UNKNOWN;
+  uint8_t flags = 0;
+
+  if (is_upper(c)) {
+    const VimCommand *cmd = len <= WORD_MAX ? find_command(word, len) : NULL;
+    if (cmd != NULL && !is_alnum(lexer->lookahead)) {
+      cls = cmd->cls;
+      flags = cmd->flags;
+    } else {
+      while (is_alnum(lexer->lookahead)) {
+        advance(lexer);
+      }
+      cls = CLASS_USER;
+      flags = CMD_FLAG_BANG;
+    }
+    lexer->mark_end(lexer);
+  } else if (len > WORD_MAX) {
+    lexer->mark_end(lexer);
+  } else {
+    const VimCommand *cmd = find_modifier(word, len);
+    if (valid[AU_OPTION] && len == 6 && memcmp(word, "nested", 6) == 0 &&
+        (at_eol(lexer) || is_blank(lexer->lookahead))) {
+      // `:autocmd ... nested`, as `++nested` used to be written
+      lexer->mark_end(lexer);
+      lexer->result_symbol = AU_OPTION;
+      return true;
+    }
+    if (cmd != NULL) {
+      lexer->mark_end(lexer);
+    } else if (len == 3 && memcmp(word, "def", 3) == 0 && valid[VIM9_DEFINITION]) {
+      // Not a command in Neovim: Vim9 functions are kept as one opaque node.
+      lexer->mark_end(lexer);
+      consume_vim9_definition(lexer);
+      reset_command(s);
+      lexer->result_symbol = VIM9_DEFINITION;
+      return true;
+    } else if (is_one_letter_command(word)) {
+      cmd = find_command(word, 1);  // token ends after the first letter
+    } else if (c == 'd' && is_delete_with_flag(word, len)) {
+      cmd = find_command(word, len - 1);  // token ends before the flag
+    } else {
+      cmd = find_command(word, len);
+      if (cmd != NULL && block_kind(cmd->cls) != BLOCK_NONE) {
+        int result = scan_block_command(s, lexer, valid, cmd->cls);
+        if (result == IMPLICIT_END_FOUND) {
+          lexer->result_symbol = IMPLICIT_END;
           return true;
-        } else {
+        }
+        if (!valid[NAME_BASE + result]) {
           return false;
         }
-      }
-
-      lexer->mark_end(lexer);
-      lexer->result_symbol = LINE_CONTINUATION;
-      return true;
-    } else if (s->marker_len == 0 && check_prefix(lexer, "\"\\ ", 3, LINE_CONTINUATION_COMMENT)) {
-      while (lexer->lookahead != '\0' && lexer->lookahead != '\n' && lexer->lookahead != '\r') {
-        advance(lexer, false);
+        begin_command(s, cmd->flags);
+        lexer->result_symbol = (TSSymbol)(NAME_BASE + result);
+        return true;
       }
       lexer->mark_end(lexer);
-      return true;
-    } else if (valid_symbols[CMD_SEPARATOR]) {
-      lexer->result_symbol = CMD_SEPARATOR;
-      s->ignore_comments = false;
-      return true;
-    } else {
-      return false;
+    }
+    if (cmd != NULL) {
+      cls = cmd->cls;
+      flags = cmd->flags;
     }
   }
 
-  if (valid_symbols[CMD_SEPARATOR] && lexer->lookahead == '|') {
-    advance(lexer, false);
-    if (lexer->lookahead == '|') {
-      // This is an or expression
-      return false;
+  if (!valid[NAME_BASE + cls]) {
+    return false;
+  }
+  begin_command(s, flags);
+  s->trim = cls == CLASS_TEXT;  // the closing dot may be indented
+  s->no_comment = cls == CLASS_MAP || cls == CLASS_MENU;
+  lexer->result_symbol = (TSSymbol)(NAME_BASE + cls);
+  return true;
+}
+
+// Raw arguments, see `separate_nextcmd()`.
+// The caller guarantees that the lookahead is part of the arguments.
+static void scan_raw(Scanner *s, TSLexer *lexer, bool bar, bool comment) {
+  int32_t prev = 0;
+
+  if (s->shell) {
+    bar = comment = false;
+  }
+  if (!s->arg_started) {
+    if ((s->flags & CMD_FLAG_SHELL) && lexer->lookahead == '!') {
+      s->shell = true;  // `:r !cmd`, `:w !cmd`
+      bar = comment = false;
+    } else if (s->flags & CMD_FLAG_REGISTER) {
+      // `:@"` and `:redir @">`: the quote is a register name.
+      if (lexer->lookahead == '@') {
+        advance(lexer);
+      }
+      if (lexer->lookahead == '"') {
+        advance(lexer);
+      }
+      lexer->mark_end(lexer);
+    } else if ((s->flags & CMD_FLAG_GREP_PATTERN) && !is_alnum(lexer->lookahead) &&
+               lexer->lookahead != '_') {
+      int32_t delimiter = lexer->lookahead;
+      advance(lexer);
+      consume_delimited(lexer, delimiter);
+      lexer->mark_end(lexer);
     }
-    lexer->result_symbol = CMD_SEPARATOR;
-    return true;
   }
 
-  if (scope_correct(lexer) && (valid_symbols[SCOPE_DICT] || valid_symbols[SCOPE])) {
-    if (lex_scope(lexer)) {
-      return true;
-    } else {
-      return false;
+  // The token ends after its last character that is not a blank. The end is
+  // marked when a blank follows such a character, not after every character.
+  bool pending = false;
+  while (!at_eol(lexer)) {
+    int32_t c = lexer->lookahead;
+    if (c == 0x16) {  // CTRL-V quotes the next character
+      consume_escape(lexer);
+      lexer->mark_end(lexer);
+      pending = false;
+      prev = 0;
+      continue;
     }
-  }
-
-  if (valid_symbols[SCRIPT_HEREDOC_MARKER]) {
-    lexer->result_symbol = SCRIPT_HEREDOC_MARKER;
-    return try_lex_heredoc_marker(s, lexer);
-  }
-  if (valid_symbols[LET_HEREDOC_MARKER]) {
-    lexer->result_symbol = LET_HEREDOC_MARKER;
-    return try_lex_heredoc_marker(s, lexer);
-  }
-  if (valid_symbols[HEREDOC_END]) {
-    uint8_t marker_len = s->marker_len != 0 ? s->marker_len : 1;
-    char *marker = s->marker_len != 0 ? s->heredoc_marker : ".";
-
-    if (!check_prefix(lexer, marker, marker_len, HEREDOC_END)) {
-      return false;
+    if (c == '`' && (s->flags & CMD_FLAG_XFILE)) {
+      advance(lexer);
+      if (lexer->lookahead == '=') {
+        consume_delimited(lexer, '`');
+      }
+      lexer->mark_end(lexer);
+      pending = false;
+      prev = 0;
+      continue;
     }
-
-    // Ensure there aren't any remaining characters in the line
-    if (lexer->lookahead != '\0' && lexer->lookahead != '\n' && lexer->lookahead != '\r') {
-      return false;
+    if (prev != '\\' && ((c == '|' && bar) || (c == '"' && comment))) {
+      break;
     }
-
-    // Found the end marker
-    s->marker_len = 0;
-    memset(s->heredoc_marker, '\0', HEREDOC_MARKER_LEN);
-
-    return true;
+    if (!is_blank(c)) {
+      pending = true;
+    } else if (pending) {
+      lexer->mark_end(lexer);
+      pending = false;
+    }
+    advance(lexer);
+    prev = c;
   }
-
-  if (valid_symbols[COMMENT] && !valid_symbols[STRING]
-      && lexer->lookahead == '"' && !s->ignore_comments) {
-    // This con only be a comment
-    do {
-      advance(lexer, false);
-    } while (lexer->lookahead != '\n' && lexer->lookahead != '\r' && lexer->lookahead != '\0');
-
-    lexer->result_symbol = COMMENT;
-    return true;
-  } else if (valid_symbols[STRING]) {
-    return lex_string(lexer);
+  if (pending) {
+    lexer->mark_end(lexer);
   }
+}
 
-  // Other keywords
-  if (iswlower(lexer->lookahead)) {
-#define KEYWORD_SIZE 30
-    char keyword[KEYWORD_SIZE + 1] = { lexer->lookahead, 0 };
+// Whether the line after the current one continues it. Only call this at the
+// end of a line, after the end of the token has been marked.
+static bool next_line_continues(TSLexer *lexer) {
+  if (at_eof(lexer)) {
+    return false;
+  }
+  advance(lexer);
+  while (is_blank(lexer->lookahead)) {
+    advance(lexer);
+  }
+  return lexer->lookahead == '\\';
+}
 
-    advance(lexer, false);
-
-    size_t i = 1;
-    for (; i < KEYWORD_SIZE && iswalpha(lexer->lookahead); i++) {
-      keyword[i] = lexer->lookahead;
-      advance(lexer, false);
+// Consumes a string, whose opening quote was already consumed, up to its
+// closing quote. Returns false if it does not end on this line.
+static bool consume_closed_string(TSLexer *lexer, int32_t quote) {
+  while (!at_eol(lexer)) {
+    int32_t c = lexer->lookahead;
+    if (c == '\\' && quote == '"') {
+      consume_escape(lexer);
+      continue;
     }
-
-    if (i == KEYWORD_SIZE) {
-      return false;
-    }
-
-    keyword[i] = '\0';
-
-    // Now really try to find the keyword
-    for (kwid t = FUNCTION; t < UNKNOWN_COMMAND; t++) {
-      if (valid_symbols[t + KEYWORDS_BASE] && try_lex_keyword(keyword, keywords[t])) {
-        lexer->result_symbol = t + KEYWORDS_BASE;
-        s->ignore_comments = keywords[t].ignore_comments_after;
+    advance(lexer);
+    if (c == quote) {
+      if (quote == '\'' && lexer->lookahead == '\'') {
+        advance(lexer);
+      } else {
         return true;
       }
     }
+  }
+  return false;
+}
 
-    // This is quite possibly a keyword, we just don't know which one yet
-    if (valid_symbols[UNKNOWN_COMMAND + KEYWORDS_BASE]) {
-      lexer->result_symbol = UNKNOWN_COMMAND + KEYWORDS_BASE;
+// Skips a string up to its closing quote or the end of the line.
+static void consume_string(TSLexer *lexer, int32_t quote) {
+  while (!at_eol(lexer)) {
+    int32_t c = lexer->lookahead;
+    if (c == '\\' && quote == '"') {
+      consume_escape(lexer);
+      continue;
+    }
+    advance(lexer);
+    if (c == quote) {
+      if (quote == '\'' && lexer->lookahead == '\'') {
+        advance(lexer);
+      } else {
+        return;
+      }
+    }
+  }
+}
+
+typedef enum {
+  ARGS_NONE,
+  ARGS_FOUND,
+  ARGS_ARE_COMMENT,  // an unterminated `"`: the token is marked as the whole comment
+} ArgumentsResult;
+
+// Arguments of a user command: up to a `|` or `"` that is not in a string.
+// A `"` at the start of a word without a closing quote on the line starts a
+// comment.
+static ArgumentsResult scan_user_arguments(TSLexer *lexer) {
+  bool found = false;
+  bool pending = false;  // characters after the marked end belong to the token
+  int32_t prev = 0;
+
+  while (!at_eol(lexer)) {
+    int32_t c = lexer->lookahead;
+    if (c == '|' && prev != '\\') {
+      break;
+    }
+    if (is_blank(c)) {
+      if (pending) {
+        lexer->mark_end(lexer);
+        pending = false;
+      }
+      advance(lexer);
+      prev = c;
+      continue;
+    }
+    if (c == '\'') {
+      advance(lexer);
+      consume_string(lexer, c);
+    } else if (c == '"' && prev != '\\') {
+      advance(lexer);
+      bool closed = false;
+      while (!at_eol(lexer) && !closed) {
+        if (lexer->lookahead == '\\') {
+          consume_escape(lexer);
+        } else {
+          closed = lexer->lookahead == '"';
+          advance(lexer);
+        }
+      }
+      if (!closed && (prev == 0 || is_blank(prev))) {
+        if (found) {
+          return ARGS_FOUND;  // the token ends before the comment
+        }
+        lexer->mark_end(lexer);
+        return ARGS_ARE_COMMENT;
+      }
+    } else {
+      advance(lexer);
+    }
+    prev = c;
+    pending = true;
+    found = true;
+  }
+  if (pending) {
+    lexer->mark_end(lexer);
+  }
+  return found ? ARGS_FOUND : ARGS_NONE;
+}
+
+// `:s{delim}pattern{delim}replacement{delim}flags`
+// The caller guarantees that the lookahead is part of the arguments.
+static void scan_substitute(Scanner *s, TSLexer *lexer) {
+  if (s->sub_stage == SUB_START) {
+    int32_t c = lexer->lookahead;
+    if (is_alnum(c) || c == '\\' || c == '"' || c == '|') {
+      s->sub_stage = SUB_FLAGS;  // `:s g 3`
+    } else {
+      s->delimiter = (uint32_t)c;
+      s->sub_stage = SUB_PATTERN;
+      advance(lexer);
+      lexer->mark_end(lexer);
+    }
+  }
+  bool pending = false;  // characters after the marked end belong to the token
+  while (s->sub_stage == SUB_PATTERN || s->sub_stage == SUB_REPLACEMENT) {
+    if (at_eol(lexer)) {
+      break;
+    }
+    int32_t c = lexer->lookahead;
+    if (!is_blank(c)) {
+      pending = true;
+    } else if (pending) {
+      lexer->mark_end(lexer);
+      pending = false;
+    }
+    if (c == '\\') {
+      consume_escape(lexer);
+    } else if ((uint32_t)c == s->delimiter) {
+      advance(lexer);
+      s->sub_stage++;
+    } else if (c == '[' && s->sub_stage == SUB_PATTERN) {
+      consume_collection(lexer);
+    } else {
+      advance(lexer);
+    }
+  }
+  if (pending) {
+    lexer->mark_end(lexer);
+  }
+  if (s->sub_stage == SUB_PATTERN || s->sub_stage == SUB_REPLACEMENT) {
+    return;  // continued on the next line
+  }
+  scan_raw(s, lexer, true, true);
+}
+
+// The body of a delimited pattern, up to the delimiter or the end of the line.
+static bool scan_pattern(Scanner *s, TSLexer *lexer) {
+  bool found = false;
+  bool in_collection = false;
+  bool marked = false;  // saw the delimiter inside a possibly unterminated `[`
+
+  while (!at_eol(lexer)) {
+    int32_t c = lexer->lookahead;
+    if (c == '\\') {
+      consume_escape(lexer);
+    } else if (in_collection) {
+      if (c == ']') {
+        in_collection = false;
+        marked = false;
+      } else if ((uint32_t)c == s->delimiter && !marked) {
+        lexer->mark_end(lexer);
+        marked = true;
+      }
+      advance(lexer);
+      if (c == '[' && lexer->lookahead == ':') {
+        // A character class like `[:alpha:]` has its own closing bracket.
+        advance(lexer);
+        while (is_alpha(lexer->lookahead)) {
+          advance(lexer);
+        }
+        if (lexer->lookahead == ':') {
+          advance(lexer);
+          if (lexer->lookahead == ']') {
+            advance(lexer);
+          }
+        }
+      }
+    } else if ((uint32_t)c == s->delimiter) {
+      break;
+    } else if (c == '[') {
+      in_collection = true;
+      advance(lexer);
+      if (lexer->lookahead == '^') {
+        advance(lexer);
+      }
+      if (lexer->lookahead == ']') {
+        advance(lexer);
+      }
+    } else {
+      advance(lexer);
+    }
+    found = true;
+  }
+  if (!marked) {
+    lexer->mark_end(lexer);
+  }
+  return found;
+}
+
+// Heredocs, see `heredoc_get()`.
+
+// Consumes the end marker if the rest of the line is exactly that.
+static bool consume_end_marker(const Scanner *s, TSLexer *lexer) {
+  unsigned stored = s->marker_len < MARKER_MAX ? s->marker_len : MARKER_MAX;
+  unsigned len = 0;
+  while (!at_eol(lexer) && !is_blank(lexer->lookahead)) {
+    if (len < stored && (uint32_t)lexer->lookahead != s->marker[len]) {
+      return false;
+    }
+    len++;
+    advance(lexer);
+  }
+  if (len != s->marker_len) {
+    return false;
+  }
+  lexer->mark_end(lexer);
+  while (is_blank(lexer->lookahead)) {
+    advance(lexer);
+  }
+  return at_eol(lexer);
+}
+
+typedef enum {
+  HEREDOC_NONE,
+  HEREDOC_FOUND_BODY,
+  HEREDOC_FOUND_END,  // no body: the token is the end marker
+} HeredocResult;
+
+// All lines up to the one with the end marker.
+static HeredocResult scan_heredoc_body(const Scanner *s, TSLexer *lexer) {
+  bool found = false;
+  for (;;) {
+    lexer->mark_end(lexer);
+    if (at_eof(lexer)) {
+      return found ? HEREDOC_FOUND_BODY : HEREDOC_NONE;
+    }
+    if (s->trim) {
+      while (is_blank(lexer->lookahead)) {
+        advance(lexer);
+      }
+    }
+    // Checking for the end marker moves the end of the token; put it back.
+    bool is_end = false;
+    {
+      unsigned stored = s->marker_len < MARKER_MAX ? s->marker_len : MARKER_MAX;
+      unsigned len = 0;
+      bool matches = true;
+      while (!at_eol(lexer) && !is_blank(lexer->lookahead)) {
+        if (len < stored && (uint32_t)lexer->lookahead != s->marker[len]) {
+          matches = false;
+          break;
+        }
+        len++;
+        advance(lexer);
+      }
+      if (matches && len == s->marker_len) {
+        if (!found) {
+          lexer->mark_end(lexer);  // moved again below if this is not the end
+        }
+        while (is_blank(lexer->lookahead)) {
+          advance(lexer);
+        }
+        is_end = at_eol(lexer);
+      }
+    }
+    if (is_end) {
+      return found ? HEREDOC_FOUND_BODY : HEREDOC_FOUND_END;
+    }
+    while (!at_eol(lexer)) {
+      advance(lexer);
+    }
+    if (!at_eof(lexer)) {
+      advance(lexer);
+    }
+    found = true;
+  }
+}
+
+// Autocommands, see `do_autocmd()`.
+
+// The events are sorted, and `name` is in lower case without NUL characters.
+static bool is_event(const char *name, unsigned len) {
+  unsigned low = 0;
+  unsigned high = VIM_EVENT_COUNT;
+  while (low < high) {
+    unsigned middle = (low + high) / 2;
+    const char *event = vim_events[middle];
+    unsigned i = 0;
+    while (i < len && event[i] == name[i]) {
+      i++;
+    }
+    if (i == len) {
+      if (event[len] == 0) {
+        return true;
+      }
+      high = middle;  // the name is a prefix of the event
+    } else if ((unsigned char)name[i] < (unsigned char)event[i]) {
+      high = middle;
+    } else {
+      low = middle + 1;
+    }
+  }
+  return false;
+}
+
+static inline bool ends_au_word(TSLexer *lexer) {
+  return at_eol(lexer) || is_blank(lexer->lookahead) || lexer->lookahead == '|';
+}
+
+// The first argument of `:autocmd` is a group unless it is a list of events.
+// The token is the group, or the first event of the list.
+static bool scan_au_word(TSLexer *lexer, const bool *valid) {
+  char name[32];
+  unsigned len = 0;
+  bool is_first = true;
+  bool all_events = true;
+
+  for (;;) {
+    bool at_end = ends_au_word(lexer);
+    if (at_end || lexer->lookahead == ',') {
+      if (is_first) {
+        if (len == 0) {
+          return false;
+        }
+        lexer->mark_end(lexer);
+        is_first = false;
+      }
+      bool known = len <= sizeof(name) && ((len == 1 && name[0] == '*') || is_event(name, len));
+      all_events = all_events && known;
+      len = 0;
+      if (at_end) {
+        break;
+      }
+    } else {
+      if (len < sizeof(name)) {
+        int32_t c = lexer->lookahead;
+        name[len] = (char)(is_upper(c) ? c + 0x20 : (c > 0 && c < 0x80 ? c : 0x7f));
+      }
+      len++;
+    }
+    advance(lexer);
+  }
+
+  if (valid[AU_EVENT] && (all_events || !valid[AU_GROUP])) {
+    lexer->result_symbol = AU_EVENT;
+    return true;
+  }
+  lexer->mark_end(lexer);
+  lexer->result_symbol = AU_GROUP;
+  return true;
+}
+
+static bool is_pattern_delimiter(int32_t c) {
+  return c != 0 && !is_alnum(c) && !is_blank(c) && c != '\n' && c != '\\' && c != '"' && c != '|';
+}
+
+bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid) {
+  Scanner *s = (Scanner *)payload;
+
+  if (valid[ERROR_SENTINEL]) {
+    return false;
+  }
+
+  // The end of the file ends the last line by itself, except in a block.
+  if (s->pending_end) {
+    s->pending_end = false;
+    if (valid[LINE_END] && (s->block_depth > 0 || !at_eof(lexer))) {
+      lexer->result_symbol = LINE_END;
       return true;
     }
-#undef KEYWORD_SIZE
+  }
+
+  if (valid[BANG] && s->pending_bang && lexer->lookahead == '!') {
+    advance(lexer);
+    s->pending_bang = false;
+    if (s->flags & CMD_FLAG_SHELL_BANG) {
+      s->shell = true;  // `:r!cmd`
+    }
+    lexer->result_symbol = BANG;
+    return true;
+  }
+  s->pending_bang = false;
+
+  // Tokens for which blanks matter come first.
+  if (valid[FIELD_DOT] && lexer->lookahead == '.') {
+    // `dict.key`, as opposed to concatenation, has no blanks around the dot.
+    advance(lexer);
+    lexer->mark_end(lexer);
+    int32_t first = lexer->lookahead;
+    if (!is_alnum(first) && first != '_') {
+      return false;
+    }
+    advance(lexer);
+    if (lexer->lookahead == ':' && strchr("bwtglsav", (int)first) != NULL) {
+      return false;  // `a.s:b` concatenates with a scoped variable
+    }
+    lexer->result_symbol = FIELD_DOT;
+    return true;
+  }
+  if (valid[IMMEDIATE_STRING] && lexer->lookahead == '\'') {
+    // `v:lua.require'module'`
+    advance(lexer);
+    consume_string(lexer, '\'');
+    lexer->result_symbol = IMMEDIATE_STRING;
+    return true;
+  }
+  if (valid[STRING_MIDDLE] || valid[STRING_CLOSE]) {
+    if (at_eol(lexer) || s->quote == 0) {
+      return false;
+    }
+    if (consume_closed_string(lexer, s->quote)) {
+      s->quote = 0;
+      lexer->result_symbol = STRING_CLOSE;
+      return valid[STRING_CLOSE];
+    }
+    lexer->result_symbol = STRING_MIDDLE;
+    return valid[STRING_MIDDLE];
+  }
+  if (valid[INTERPOLATION_CONTENT] || valid[INTERPOLATION_END]) {
+    if (at_eol(lexer) || s->interpolation_depth == 0) {
+      return false;
+    }
+    int32_t quote = s->interpolation[s->interpolation_depth - 1];
+    bool found = false;
+    while (!at_eol(lexer)) {
+      int32_t c = lexer->lookahead;
+      if (c == '\\' && quote == '"') {
+        consume_escape(lexer);
+      } else if (c == quote) {
+        if (found) {
+          break;
+        }
+        advance(lexer);
+        if (quote == '\'' && lexer->lookahead == '\'') {
+          advance(lexer);  // a doubled quote is text
+        } else {
+          s->interpolation_depth--;
+          lexer->result_symbol = INTERPOLATION_END;
+          return valid[INTERPOLATION_END];
+        }
+      } else if (c == '{' || c == '}') {
+        lexer->mark_end(lexer);
+        advance(lexer);
+        if (lexer->lookahead != c) {
+          if (found) {
+            lexer->result_symbol = INTERPOLATION_CONTENT;
+            return valid[INTERPOLATION_CONTENT];  // the token ends before the brace
+          }
+          return false;
+        }
+        advance(lexer);  // a doubled brace is text
+      } else {
+        advance(lexer);
+      }
+      found = true;
+    }
+    lexer->mark_end(lexer);
+    lexer->result_symbol = INTERPOLATION_CONTENT;
+    return found && valid[INTERPOLATION_CONTENT];
+  }
+
+  // Pattern bodies start right after the delimiter, blanks included.
+  if (valid[PATTERN] || valid[PATTERN_CLOSE]) {
+    if (at_eol(lexer)) {
+      return false;
+    }
+    if ((uint32_t)lexer->lookahead == s->delimiter) {
+      if (!valid[PATTERN_CLOSE]) {
+        return false;
+      }
+      advance(lexer);
+      s->delimiter = 0;
+      lexer->result_symbol = PATTERN_CLOSE;
+      return true;
+    }
+    if (valid[PATTERN] && scan_pattern(s, lexer)) {
+      lexer->result_symbol = PATTERN;
+      return true;
+    }
+    return false;
+  }
+
+  // Block contents are not Vimscript, so they come before anything else.
+  // At the end of the file there is nothing left of them; see below.
+  if ((valid[HEREDOC_BODY] || valid[HEREDOC_END]) && !at_eof(lexer)) {
+    if (valid[HEREDOC_BODY]) {
+      HeredocResult result = scan_heredoc_body(s, lexer);
+      if (result == HEREDOC_FOUND_BODY) {
+        lexer->result_symbol = HEREDOC_BODY;
+        return true;
+      }
+      if (result == HEREDOC_FOUND_END && valid[HEREDOC_END]) {
+        s->marker_len = 0;
+        s->trim = false;
+        lexer->result_symbol = HEREDOC_END;
+        return true;
+      }
+      return false;
+    }
+    if (s->trim) {
+      skip_blanks(lexer);
+    }
+    if (!consume_end_marker(s, lexer)) {
+      return false;
+    }
+    s->marker_len = 0;
+    s->trim = false;
+    lexer->result_symbol = HEREDOC_END;
+    return true;
+  }
+  if (valid[KEYMAP_BODY] && !at_eof(lexer)) {
+    while (!at_eof(lexer)) {
+      advance(lexer);
+    }
+    lexer->result_symbol = KEYMAP_BODY;
+    return true;
+  }
+
+  skip_blanks(lexer);
+  if (valid[BLOCK_NEWLINE] && lexer->lookahead == '\n') {
+    advance(lexer);
+    if (s->marker_len == 0) {
+      s->marker[0] = '.';  // `:lua <<` without a marker ends at a dot
+      s->marker_len = 1;
+    }
+    lexer->result_symbol = BLOCK_NEWLINE;
+    return true;
+  }
+  // A leading colon is ignored wherever a command can start.
+  if (valid[NAME_BASE]) {
+    bool colon = false;
+    while (lexer->lookahead == ':' || is_blank(lexer->lookahead)) {
+      colon = colon || lexer->lookahead == ':';
+      lexer->advance(lexer, true);
+    }
+    // A colon with nothing after it is an empty range, which does nothing.
+    if (colon && valid[RANGE] && (at_eol(lexer) || lexer->lookahead == '|' || lexer->lookahead == '"')) {
+      lexer->result_symbol = RANGE;
+      return true;
+    }
+  }
+  // The last line of the file ends there, with or without a line break.
+  if (valid[LINE_END] && !s->ended && s->block_depth > 0 && at_eof(lexer)) {
+    s->ended = true;
+    lexer->result_symbol = LINE_END;
+    return true;
+  }
+  // So do the blocks that are still open.
+  if (valid[IMPLICIT_END] && at_eof(lexer)) {
+    if (s->block_depth > 0) {
+      s->block_depth--;
+    }
+    s->pending_end = true;
+    lexer->result_symbol = IMPLICIT_END;
+    return true;
+  }
+  if (at_eol(lexer)) {
+    return false;
+  }
+  int32_t c = lexer->lookahead;
+
+  if ((valid[AU_GROUP] || valid[AU_EVENT]) && c != '|' && c != '"') {
+    return scan_au_word(lexer, valid);
+  }
+  if (valid[AU_OPTION] && c == '+') {
+    // `++once` or `++nested`; anything else is the range of a command.
+    advance(lexer);
+    if (lexer->lookahead == '+') {
+      advance(lexer);
+      char word[8] = {0};
+      unsigned len = 0;
+      while (len < sizeof(word) - 1 && is_lower(lexer->lookahead)) {
+        word[len++] = (char)lexer->lookahead;
+        advance(lexer);
+      }
+      if (ends_au_word(lexer) && (strcmp(word, "once") == 0 || strcmp(word, "nested") == 0)) {
+        lexer->result_symbol = AU_OPTION;
+        return true;
+      }
+      return false;
+    }
+    lexer->mark_end(lexer);
+    if (valid[RANGE]) {
+      scan_range(lexer);
+      lexer->result_symbol = RANGE;
+      return true;
+    }
+    return false;
+  }
+
+  if (valid[GROUP_COMMA] && c == ',') {
+    // A comma in a list of groups. One at the end of the command is ignored,
+    // and so are repeated ones.
+    while (lexer->lookahead == ',') {
+      advance(lexer);
+    }
+    lexer->mark_end(lexer);
+    while (is_blank(lexer->lookahead)) {
+      advance(lexer);
+    }
+    bool trailing = at_eol(lexer) && !next_line_continues(lexer);
+    if (trailing && !valid[GROUP_TRAILING_COMMA]) {
+      return false;
+    }
+    lexer->result_symbol = trailing ? GROUP_TRAILING_COMMA : GROUP_COMMA;
+    return true;
+  }
+
+  if (valid[PATTERN_OPEN] &&
+      (is_pattern_delimiter(c) || ((s->flags & CMD_FLAG_ANY_DELIMITER) && !is_alnum(c)))) {
+    s->delimiter = (uint32_t)c;
+    advance(lexer);
+    lexer->result_symbol = PATTERN_OPEN;
+    return true;
+  }
+
+  if (valid[FILTER_PATTERN]) {
+    if (c == '"' || c == '|') {
+      return false;
+    }
+    advance(lexer);
+    if (is_alnum(c) || c == '_') {
+      while (!at_eol(lexer) && !is_blank(lexer->lookahead)) {
+        advance(lexer);
+      }
+    } else {
+      consume_delimited(lexer, c);
+    }
+    lexer->result_symbol = FILTER_PATTERN;
+    return true;
+  }
+
+  if (valid[HEREDOC_PARAMETER] || valid[HEREDOC_MARKER]) {
+    if (c == '"' && valid[COMMENT] && !valid[HEREDOC_PARAMETER]) {
+      consume_line(lexer);
+      lexer->result_symbol = COMMENT;
+      return true;
+    }
+    uint32_t word[MARKER_MAX] = {0};
+    unsigned len = 0;
+    while (!at_eol(lexer) && !is_blank(lexer->lookahead)) {
+      if (len < MARKER_MAX) {
+        word[len] = (uint32_t)lexer->lookahead;
+      }
+      len++;
+      advance(lexer);
+    }
+    lexer->mark_end(lexer);
+    bool is_trim = len == 4 && word[0] == 't' && word[1] == 'r' && word[2] == 'i' && word[3] == 'm';
+    bool is_eval = len == 4 && word[0] == 'e' && word[1] == 'v' && word[2] == 'a' && word[3] == 'l';
+    if (valid[HEREDOC_PARAMETER] && (is_trim || is_eval)) {
+      // `eval` is a parameter only if something follows; otherwise it is the
+      // marker. `:lua << trim` ends at a dot.
+      while (is_blank(lexer->lookahead)) {
+        advance(lexer);
+      }
+      if (is_trim || !at_eol(lexer)) {
+        s->trim = s->trim || is_trim;
+        lexer->result_symbol = HEREDOC_PARAMETER;
+        return true;
+      }
+    }
+    if (!valid[HEREDOC_MARKER] || len > UINT8_MAX) {
+      return false;
+    }
+    memcpy(s->marker, word, sizeof(word));
+    s->marker_len = (uint8_t)len;
+    lexer->result_symbol = HEREDOC_MARKER;
+    return true;
+  }
+
+  if (valid[HEREDOC_OPEN] && (c == '<' || c == '=')) {
+    // `:lua << EOF` or `:let x =<< EOF`
+    if (c == '=') {
+      advance(lexer);
+    }
+    bool heredoc = lexer->lookahead == '<';
+    if (heredoc) {
+      advance(lexer);
+      heredoc = lexer->lookahead == '<';
+    }
+    if (heredoc) {
+      advance(lexer);
+      lexer->result_symbol = HEREDOC_OPEN;
+      return true;
+    }
+    if (!valid[ARG_LINE]) {
+      return false;
+    }
+    // Not a heredoc: an ordinary argument starting with `<`, lexed below.
+  }
+
+  // Expressions
+  if ((c == '"' || c == '\'') && (valid[STRING] || valid[STRING_OPEN])) {
+    advance(lexer);
+    if (consume_closed_string(lexer, c)) {
+      lexer->result_symbol = STRING;
+      return true;
+    }
+    // No closing quote on this line: the string continues on the next one,
+    // or this is a comment.
+    lexer->mark_end(lexer);
+    if (valid[STRING_OPEN] && next_line_continues(lexer)) {
+      s->quote = (uint8_t)c;
+      lexer->result_symbol = STRING_OPEN;
+      return true;
+    }
+    lexer->result_symbol = c == '"' && valid[COMMENT] ? COMMENT : STRING;
+    return true;
+  }
+  if (c == '$' && valid[INTERPOLATION_START]) {
+    advance(lexer);
+    c = lexer->lookahead;
+    if ((c != '"' && c != '\'') || s->interpolation_depth >= INTERPOLATION_MAX) {
+      return false;
+    }
+    advance(lexer);
+    s->interpolation[s->interpolation_depth++] = (uint8_t)c;
+    lexer->result_symbol = INTERPOLATION_START;
+    return true;
+  }
+  if (c == '{' && valid[LAMBDA_OPEN]) {
+    // A lambda if a parameter list and an arrow follow: `{a, b -> a + b}`
+    advance(lexer);
+    lexer->mark_end(lexer);
+    while (is_alnum(lexer->lookahead) || lexer->lookahead == '_' || lexer->lookahead == ',' ||
+           lexer->lookahead == '.' || lexer->lookahead == ' ' || lexer->lookahead == '\t') {
+      advance(lexer);
+    }
+    if (lexer->lookahead != '-') {
+      return false;
+    }
+    advance(lexer);
+    if (lexer->lookahead != '>') {
+      return false;
+    }
+    lexer->result_symbol = LAMBDA_OPEN;
+    return true;
+  }
+
+  if (valid[ARG_USER]) {
+    ArgumentsResult result = scan_user_arguments(lexer);
+    if (result == ARGS_FOUND) {
+      lexer->result_symbol = ARG_USER;
+      return true;
+    }
+    if (result == ARGS_ARE_COMMENT && valid[COMMENT]) {
+      lexer->result_symbol = COMMENT;
+      return true;
+    }
+    return false;
+  }
+
+  if (valid[ARG_LINE]) {
+    scan_raw(s, lexer, false, false);
+    s->arg_started = true;
+    lexer->result_symbol = ARG_LINE;
+    return true;
+  }
+
+  if (valid[ARG_BAR] || valid[ARG_BAR_COMMENT] || valid[ARG_SUBSTITUTE]) {
+    bool comment = !valid[ARG_BAR];
+    bool is_register = !s->arg_started && (s->flags & CMD_FLAG_REGISTER) && c == '"';
+    if (c == '|' && !s->shell) {
+      return false;
+    }
+    if (s->shell || !(comment && c == '"' && !is_register)) {
+      if (valid[ARG_SUBSTITUTE]) {
+        scan_substitute(s, lexer);
+        lexer->result_symbol = ARG_SUBSTITUTE;
+      } else {
+        scan_raw(s, lexer, true, comment);
+        lexer->result_symbol = comment ? ARG_BAR_COMMENT : ARG_BAR;
+      }
+      s->arg_started = true;
+      return true;
+    }
+  }
+
+  // Where a command can start, the arguments of the last one are over.
+  if (c == '"' && valid[COMMENT] && (!s->no_comment || valid[NAME_BASE])) {
+    consume_line(lexer);
+    lexer->result_symbol = COMMENT;
+    return true;
+  }
+
+  if (valid[NAME_BASE]) {
+    if (c == '|') {
+      return false;
+    }
+    if (valid[RANGE] && is_range_start(c)) {
+      if (scan_range(lexer)) {
+        lexer->result_symbol = RANGE;
+        return true;
+      }
+      return false;
+    }
+    return scan_command_name(s, lexer, valid);
   }
 
   return false;
 }
-
-// vim: tabstop=2

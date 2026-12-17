@@ -1,0 +1,129 @@
+================================================================================
+Bar separates commands
+================================================================================
+
+redraw | echo 1 | redraw
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)))
+
+================================================================================
+Empty commands
+================================================================================
+
+|
+| redraw |
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)))
+
+================================================================================
+Bar is an argument for some commands
+================================================================================
+
+normal! 0|
+!ls | wc
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (bang)
+    (arguments))
+  (command
+    (command_name)
+    (arguments)))
+
+================================================================================
+Escaped bar
+================================================================================
+
+nnoremap x :a \| b<CR>
+tag a \| b
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (map_statement
+    (command_name)
+    (map_side)
+    (map_side
+      (keycode)))
+  (command
+    (command_name)
+    (arguments)))
+
+================================================================================
+Shell commands for read and write
+================================================================================
+
+r !ls | wc
+w !sort | uniq
+r!date | cat
+w foo | redraw
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (bang)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)))
+
+================================================================================
+Do commands take a command sequence
+================================================================================
+
+windo set nu | redraw
+bufdo! e
+tabdo windo echo 1 | echo 2
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (set_statement
+      (command_name)
+      (set_item
+        (option_name)))
+    (command
+      (command_name)))
+  (command
+    (command_name)
+    (bang)
+    (command
+      (command_name)))
+  (command
+    (command_name)
+    (command
+      (command_name)
+      (command
+        (command_name)
+        (integer_literal))
+      (command
+        (command_name)
+        (integer_literal)))))

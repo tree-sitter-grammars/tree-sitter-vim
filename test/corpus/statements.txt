@@ -1,0 +1,509 @@
+================================================================================
+Conditions
+================================================================================
+
+if a == 1
+elseif !b
+endif
+while c < 2
+endwhile
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (if_statement
+    (binary_operation
+      (identifier)
+      (integer_literal))
+    (elseif_clause
+      (unary_operation
+        (identifier))))
+  (while_loop
+    (binary_operation
+      (identifier)
+      (integer_literal))))
+
+================================================================================
+Return and throw
+================================================================================
+
+return
+return a + 1
+throw "error"
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (binary_operation
+      (identifier)
+      (integer_literal)))
+  (command
+    (command_name)
+    (string_literal)))
+
+================================================================================
+Call
+================================================================================
+
+call f(a)
+1,3call s:f()
+call a->f()
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (call_expression
+      (identifier)
+      (identifier)))
+  (command
+    (range)
+    (command_name)
+    (call_expression
+      (scoped_identifier
+        (scope)
+        (identifier))))
+  (command
+    (command_name)
+    (method_expression
+      (identifier)
+      (identifier))))
+
+================================================================================
+Echo and execute
+================================================================================
+
+echo
+echo a "b"
+echomsg "a" . b
+execute "normal" a
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (identifier)
+    (string_literal))
+  (command
+    (command_name)
+    (binary_operation
+      (string_literal)
+      (identifier)))
+  (command
+    (command_name)
+    (string_literal)
+    (identifier)))
+
+================================================================================
+Unlet and lock
+================================================================================
+
+unlet a
+unlet! s:b c[1] $ENV
+lockvar 2 d
+unlockvar! e
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (identifier))
+  (command
+    (command_name)
+    (bang)
+    (scoped_identifier
+      (scope)
+      (identifier))
+    (index_expression
+      (identifier)
+      (integer_literal))
+    (env_variable))
+  (command
+    (command_name)
+    (integer_literal)
+    (identifier))
+  (command
+    (command_name)
+    (bang)
+    (identifier)))
+
+================================================================================
+Let
+================================================================================
+
+let a = 1
+let s:b = c
+let d[0] = 1
+let e.f = 1
+let g[1:2] = h
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (let_statement
+    (command_name)
+    (identifier)
+    (integer_literal))
+  (let_statement
+    (command_name)
+    (scoped_identifier
+      (scope)
+      (identifier))
+    (identifier))
+  (let_statement
+    (command_name)
+    (index_expression
+      (identifier)
+      (integer_literal))
+    (integer_literal))
+  (let_statement
+    (command_name)
+    (field_expression
+      (identifier)
+      (identifier))
+    (integer_literal))
+  (let_statement
+    (command_name)
+    (slice_expression
+      (identifier)
+      (integer_literal)
+      (integer_literal))
+    (identifier)))
+
+================================================================================
+Let with an operator
+================================================================================
+
+let a += 1
+let a -= 1
+let a *= 1
+let a /= 1
+let a %= 1
+let a .= "b"
+let a ..= "b"
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (let_statement
+    (command_name)
+    (identifier)
+    (integer_literal))
+  (let_statement
+    (command_name)
+    (identifier)
+    (integer_literal))
+  (let_statement
+    (command_name)
+    (identifier)
+    (integer_literal))
+  (let_statement
+    (command_name)
+    (identifier)
+    (integer_literal))
+  (let_statement
+    (command_name)
+    (identifier)
+    (integer_literal))
+  (let_statement
+    (command_name)
+    (identifier)
+    (string_literal))
+  (let_statement
+    (command_name)
+    (identifier)
+    (string_literal)))
+
+================================================================================
+Let for options, environment variables and registers
+================================================================================
+
+let &sw = 2
+let &l:ts = 4
+let $HOME = "x"
+let @a = "y"
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (let_statement
+    (command_name)
+    (option)
+    (integer_literal))
+  (let_statement
+    (command_name)
+    (option)
+    (integer_literal))
+  (let_statement
+    (command_name)
+    (env_variable)
+    (string_literal))
+  (let_statement
+    (command_name)
+    (register)
+    (string_literal)))
+
+================================================================================
+Let unpacking a list
+================================================================================
+
+let [a, b] = c
+let [a, b; rest] = c
+let [a; rest] = c
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (let_statement
+    (command_name)
+    (list
+      (identifier)
+      (identifier))
+    (identifier))
+  (let_statement
+    (command_name)
+    (list
+      (identifier)
+      (identifier)
+      (identifier))
+    (identifier))
+  (let_statement
+    (command_name)
+    (list
+      (identifier)
+      (identifier))
+    (identifier)))
+
+================================================================================
+Let listing variables
+================================================================================
+
+let
+let a
+let g: s:b
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (let_statement
+    (command_name))
+  (let_statement
+    (command_name)
+    (identifier))
+  (let_statement
+    (command_name)
+    (scope_dict
+      (scope))
+    (scoped_identifier
+      (scope)
+      (identifier))))
+
+================================================================================
+Const
+================================================================================
+
+const a = 1
+const [b, c] = d
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (let_statement
+    (command_name)
+    (identifier)
+    (integer_literal))
+  (let_statement
+    (command_name)
+    (list
+      (identifier)
+      (identifier))
+    (identifier)))
+
+================================================================================
+For
+================================================================================
+
+for a in b
+endfor
+for [k, v] in items(d)
+endfor
+for c in "abc"
+endfor
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (for_loop
+    (identifier)
+    (identifier))
+  (for_loop
+    (list
+      (identifier)
+      (identifier))
+    (call_expression
+      (identifier)
+      (identifier)))
+  (for_loop
+    (identifier)
+    (string_literal)))
+
+================================================================================
+Function
+================================================================================
+
+function Foo()
+endfunction
+function! s:foo(a, b) abort
+endfunction
+function a#b#c(...) range
+endfunction
+function d.e(a, ...) dict closure
+endfunction
+function <SID>f(a = 1, b = [2])
+endfunction
+function g['h'].i()
+endfunction
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (function_definition
+    (function_declaration
+      (identifier)
+      (parameters)))
+  (function_definition
+    (bang)
+    (function_declaration
+      (scoped_identifier
+        (scope)
+        (identifier))
+      (parameters
+        (identifier)
+        (identifier))))
+  (function_definition
+    (function_declaration
+      (identifier)
+      (parameters
+        (spread))))
+  (function_definition
+    (function_declaration
+      (field_expression
+        (identifier)
+        (identifier))
+      (parameters
+        (identifier)
+        (spread))))
+  (function_definition
+    (function_declaration
+      (scoped_identifier
+        (scope)
+        (identifier))
+      (parameters
+        (default_parameter
+          (identifier)
+          (integer_literal))
+        (default_parameter
+          (identifier)
+          (list
+            (integer_literal))))))
+  (function_definition
+    (function_declaration
+      (field_expression
+        (index_expression
+          (identifier)
+          (string_literal))
+        (identifier))
+      (parameters))))
+
+================================================================================
+Function listing
+================================================================================
+
+function
+function Foo
+function /^Foo
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments)))
+
+================================================================================
+Comment after an expression
+================================================================================
+
+if a " comment
+return " comment
+let a = "b" " comment "with" quotes
+call f() " comment
+function Foo() abort " comment
+endfunction " comment
+endif
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (if_statement
+    (identifier)
+    (comment)
+    (command
+      (command_name))
+    (comment)
+    (let_statement
+      (command_name)
+      (identifier)
+      (string_literal))
+    (comment)
+    (command
+      (command_name)
+      (call_expression
+        (identifier)))
+    (comment)
+    (function_definition
+      (function_declaration
+        (identifier)
+        (parameters))
+      (comment))
+    (comment)))
+
+================================================================================
+Bar after an expression
+================================================================================
+
+if a | echo b || c | endif
+let a = b | let c = d
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (if_statement
+    (identifier)
+    (command
+      (command_name)
+      (binary_operation
+        (identifier)
+        (identifier))))
+  (let_statement
+    (command_name)
+    (identifier)
+    (identifier))
+  (let_statement
+    (command_name)
+    (identifier)
+    (identifier)))

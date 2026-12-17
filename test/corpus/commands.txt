@@ -1,272 +1,283 @@
 ================================================================================
-Simple command with args
+Builtin command
 ================================================================================
 
-Test foo
+redraw
+wincmd p
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (user_command
-    (command_name)
-    (arguments
-      (command_argument))))
-
-================================================================================
-Simple command with bang
-================================================================================
-
-Test!
-
---------------------------------------------------------------------------------
-
-(script_file
-  (user_command
-    (command_name)
-    (bang)))
-
-================================================================================
-Simple command with weird arguments
-================================================================================
-
-Test a.b.c a:foobar
-
---------------------------------------------------------------------------------
-
-(script_file
-  (user_command
-    (command_name)
-    (arguments
-      (command_argument)
-      (command_argument))))
-
-================================================================================
-Simple command without args
-================================================================================
-
-Test
-
---------------------------------------------------------------------------------
-
-(script_file
-  (user_command
-    (command_name)))
-
-================================================================================
-Simple command multiline
-================================================================================
-
-Test foo
-	\ foo
-
---------------------------------------------------------------------------------
-
-(script_file
-  (user_command
-    (command_name)
-    (arguments
-      (command_argument)
-      (command_argument))))
-
-================================================================================
-Multiple commands pipe
-================================================================================
-
-Test | Test
-
---------------------------------------------------------------------------------
-
-(script_file
-  (user_command
+  (command
     (command_name))
-  (user_command
+  (command
+    (command_name)
+    (arguments)))
+
+================================================================================
+Abbreviated names resolve like in Vim
+================================================================================
+
+e foo
+fu! Foo()
+endf
+sy on
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (arguments))
+  (function_definition
+    (bang)
+    (function_declaration
+      (identifier)
+      (parameters)))
+  (syntax_statement
     (command_name)))
 
 ================================================================================
-Throw statement
+Bang
 ================================================================================
 
-throw abc
-thr abc
+quit!
+w! foo
+normal! gg
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (throw_statement
-    (identifier))
-  (throw_statement
-    (identifier)))
+  (command
+    (command_name)
+    (bang))
+  (command
+    (command_name)
+    (bang)
+    (arguments))
+  (command
+    (command_name)
+    (bang)
+    (arguments)))
 
 ================================================================================
-Execute statement
+Bang needs to follow directly
 ================================================================================
 
-execute "abd"
-exe "foobar" .. "bcd"
-exe "foobar" .. "bcd" foor
+w !sort
+return !x
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (execute_statement
-    (string_literal))
-  (execute_statement
-    (binary_operation
-      (string_literal)
-      (string_literal)))
-  (execute_statement
-    (binary_operation
-      (string_literal)
-      (string_literal))
-    (identifier)))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (unary_operation
+      (identifier))))
 
 ================================================================================
-Execute in if
+Leading colons and blanks
 ================================================================================
 
-if v:true
-  exe foo
-endif
+:echo 1
+  :: redraw
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (if_statement
-    (scoped_identifier
-      (scope)
-      (identifier))
-    (body
-      (execute_statement
-        (identifier)))))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)))
 
 ================================================================================
-User command with string
+Digits end a command name
 ================================================================================
 
-Plug 'abcd'
-Plug 'abcd efgh' foo
+b2
+tabn3
+py3 print(1)
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments)))
+
+================================================================================
+One-letter commands take their argument directly
+================================================================================
+
+ka
+keepjumps ka
+sgi
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_modifier
+      (command_name))
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments)))
+
+================================================================================
+Delete with print flag
+================================================================================
+
+dl
+delp
+del
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)))
+
+================================================================================
+Symbol commands
+================================================================================
+
+!ls | wc
+@a
+@"
+&&
+>>
+=vim.version()
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments)))
+
+================================================================================
+User command
+================================================================================
+
+Plug 'a/b'
+MyCmd! arg
+N
+Next
 
 --------------------------------------------------------------------------------
 
 (script_file
   (user_command
     (command_name)
-    (arguments
-      (command_argument
-        (string_literal))))
+    (arguments))
   (user_command
     (command_name)
-    (arguments
-      (command_argument
-        (string_literal))
-      (command_argument))))
-
-================================================================================
-startinsert
-================================================================================
-
-startinsert
-star
-startinsert " HEWO
-
---------------------------------------------------------------------------------
-
-(script_file
-  (startinsert_statement)
-  (startinsert_statement)
-  (startinsert_statement)
-  (comment))
-
-================================================================================
-stopinsert
-================================================================================
-
-stopinsert
-stopins
-stopi
-
---------------------------------------------------------------------------------
-
-(script_file
-  (stopinsert_statement)
-  (stopinsert_statement)
-  (stopinsert_statement))
-
-================================================================================
-comclear
-================================================================================
-
-comclear
-comc
-
---------------------------------------------------------------------------------
-
-(script_file
-  (comclear_statement)
-  (comclear_statement))
-
-================================================================================
-delcommand
-================================================================================
-
-delcommand CommandName
-delc CommandName
-
---------------------------------------------------------------------------------
-
-(script_file
-  (delcommand_statement
+    (bang)
+    (arguments))
+  (command
     (command_name))
-  (delcommand_statement
+  (command
     (command_name)))
 
 ================================================================================
-Colon in commands
+User command arguments end at a bar or comment
 ================================================================================
 
-:echo "foo"
-
-autocmd InsertLeave * :set norelnu
+Foo a | Bar b
+Plug 'a/b' " comment
+Foo "str" | Bar
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (echo_statement
-    (string_literal))
-  (autocmd_statement
-    (au_event_list
-      (au_event))
-    (pattern)
-    (set_statement
-      (set_item
-        (no_option
-          (option_name))))))
+  (user_command
+    (command_name)
+    (arguments))
+  (user_command
+    (command_name)
+    (arguments))
+  (user_command
+    (command_name)
+    (arguments))
+  (comment)
+  (user_command
+    (command_name)
+    (arguments))
+  (user_command
+    (command_name)))
 
 ================================================================================
-Unknown builtin command
+Quoted and escaped bars in user command arguments
 ================================================================================
 
-foo bar baz
+Foo "s|t" 'u|v' x \| y | redraw
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (unknown_builtin_statement
-    (unknown_command_name)
-    (arguments
-      (command_argument)
-      (command_argument))))
+  (user_command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)))
 
 ================================================================================
-Substitute command
+Unknown command
 ================================================================================
 
-%s/foo/bar/c
+foobar x y
 
 --------------------------------------------------------------------------------
 
 (script_file
-	(substitute_statement
-		(range
-			(file))
-		(pattern)))
+  (unknown_command
+    (command_name)
+    (arguments)))
+
+================================================================================
+No trailing newline
+================================================================================
+
+echo 1
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (integer_literal)))

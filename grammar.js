@@ -1,1342 +1,1081 @@
 /// <reference types="tree-sitter-cli/dsl" />
-import {
-  key_val_arg,
-  maybe_bang,
-  keyword,
-  sub_cmd,
-  commaSep,
-  commaSep1,
-  sep1,
-  command,
-} from "./rules/utils.js";
-import { keywords } from "./rules/keywords.js";
-import autocmd from "./rules/autocmd.js";
-import highlight from "./rules/highlight.js";
-import syntax from "./rules/syntax.js";
-import cmd from "./rules/command.js";
-import edit from "./rules/edit.js";
 
-const MAP_OPTIONS = any_order(
-  "<buffer>",
-  "<nowait>",
-  "<silent>",
-  "<unique>",
-  "<script>"
-);
-
-const FILE_FORMAT = ["dos", "unix", "mac"];
-
-const ENCODING = [
-  "latin1",
-  "iso",
-  "koi8",
-  "koi8",
-  "macroman",
-  "cp437",
-  "cp737",
-  "cp775",
-  "cp850",
-  "cp852",
-  "cp855",
-  "cp857",
-  "cp860",
-  "cp861",
-  "cp862",
-  "cp863",
-  "cp865",
-  "cp866",
-  "cp869",
-  "cp874",
-  "cp1250",
-  "cp1251",
-  "cp1253",
-  "cp1254",
-  "cp1255",
-  "cp1256",
-  "cp1257",
-  "cp1258",
-  "cp932",
-  "euc-jp",
-  "sjis",
-  "cp949",
-  "euc-kr",
-  "cp936",
-  "euc-cn",
-  "cp950",
-  "big5",
-  "euc-tw",
-  "utf-8",
-  "ucs-2",
-  "ucs-21e",
-  "utf-16",
-  "utf-16le",
-  "ucs-4",
-  "ucs-4le",
-  "ansi",
-  "japan",
-  "korea",
-  "prc",
-  "chinese",
-  "taiwan",
-  "utf8",
-  "unicode",
-  "ucs2be",
-  "ucs-2be",
-  "ucs-4be",
-  "utf-32",
-  "utf-32le",
-  "default",
-];
+// Vimscript is a line-oriented, command-dispatched language: how a command's
+// arguments are lexed depends on the command. The external scanner resolves
+// command names against Neovim's command table (see scripts/gen-commands.lua)
+// and reports the argument class; each class has one rule here.
 
 const PREC = {
-  TERNARY: 1, //=> expr ? expr : expr
-  OR: 2, //=> or
-  AND: 3, //=> and
-  COMPARE: 4, //=> < <= == ~= >= > and all
-  PLUS: 5, //=> + -
-  CONCAT: 5, //=> .. .
-  MULTI: 6, //=> * / %
-  UNARY: 7, //=> ! - +
-  CALL: 8, //expr[n] expr[n:m] expr.name expr(...)
+  LIST: -1, // juxtaposed expressions, as in `:echo a b`
+  TERNARY: 1, // ?: ??
+  OR: 2, // ||
+  AND: 3, // &&
+  COMPARE: 4, // == != > >= < <= =~ !~ is isnot
+  PLUS: 5, // + - . ..
+  MULTI: 6, // * / %
+  UNARY: 7, // ! - +
+  POSTFIX: 8, // expr[n] expr[n:m] expr.name expr(...) expr->name(...)
+  NUMBER: 9, // -1 +1
 };
+
+const COMPARISONS = ["==", "!=", ">", ">=", "<", "<=", "=~", "!~", "is", "isnot"];
 
 export default grammar({
   name: "vim",
 
-  word: ($) => $.keyword,
-
-  conflicts: ($) => [
-    [$.binary_operation, $.unary_operation, $.field_expression],
-    [$.binary_operation, $.field_expression],
-    [$._ident, $.lambda_expression],
-    [$._ident, $._immediate_lambda_expression],
-    [$._complete_range_marker, $._range_marker]
+  // Keep in sync with `enum TokenType` in src/scanner.c.
+  externals: ($) => [
+    $.comment,
+    $.shebang,
+    $._range,
+    $.bang,
+    // Command names, one token per argument class
+    $._name_bar_comment,
+    $._name_bar,
+    $._name_line,
+    $._name_expr,
+    $._name_expr_list,
+    $._name_let,
+    $._name_substitute,
+    $._name_do,
+    $._name_global,
+    $._name_modifier,
+    $._name_filter,
+    $._name_script,
+    $._name_keymap,
+    $._name_text,
+    $._name_highlight,
+    $._name_set,
+    $._name_syntax,
+    $._name_map,
+    $._name_menu,
+    $._name_autocmd,
+    $._name_command,
+    $._name_if,
+    $._name_elseif,
+    $._name_else,
+    $._name_endif,
+    $._name_while,
+    $._name_endwhile,
+    $._name_for,
+    $._name_endfor,
+    $._name_try,
+    $._name_catch,
+    $._name_finally,
+    $._name_endtry,
+    $._name_function,
+    $._name_endfunction,
+    $._name_augroup,
+    $._name_endaugroup,
+    $._name_user,
+    $._name_unknown,
+    // Arguments
+    $._arg_bar_comment,
+    $._arg_bar,
+    $._arg_line,
+    $._arg_substitute,
+    $._arg_user,
+    $._pattern_open,
+    $._pattern,
+    $._pattern_close,
+    $._filter_pattern,
+    $.vim9_definition,
+    $._heredoc_open,
+    $._heredoc_parameter,
+    $._heredoc_marker,
+    $._block_newline,
+    $._heredoc_body,
+    $._heredoc_end,
+    $.keymap_body,
+    // Expressions
+    $.string_literal,
+    $._string_open,
+    $._string_middle,
+    $._string_close,
+    $._immediate_string,
+    $._interpolation_start,
+    $._interpolation_content,
+    $._interpolation_end,
+    $._lambda_open,
+    $._field_dot,
+    $._implicit_end,
+    $._line_end,
+    $._group_comma,
+    $._group_trailing_comma,
+    $._au_group,
+    $._au_event,
+    $._au_option,
+    $._error_sentinel,
   ],
 
-  externals: ($) =>
-    [
-      $._no,
-      $._inv,
-      $._newline_or_pipe,
-      $._line_continuation,
-      $._script_heredoc_marker,
-      $._let_heredoc_marker,
-      $._heredoc_end,
-      $._separator_first,
-      $._separator,
-      $._scope_dict,
-      $.scope,
-      $.string_literal,
-      $.comment,
-      $.line_continuation_comment,
-      $._bang_filter,
-    ].concat(keywords($)),
+  extras: ($) => [/[ \t\r]/, $._line_continuation, $.line_continuation_comment],
 
-  extras: ($) => [$._line_continuation, $.line_continuation_comment, /[\t ]/],
+  // Rules that only group others. Inlining them saves the parser a reduction
+  // each time, which is most of the work for the statements of a block and
+  // for the operands of an expression.
+  inline: ($) => [
+    $._expression,
+    $._dict_like,
+    $._identifier,
+    $._end,
+    $._block_item,
+    $._expressions,
+    $._syntax_pattern,
+    $._syntax_groups,
+    $._syntax_sync,
+  ],
 
   rules: {
-    script_file: ($) => optional($._separated_statements),
+    script_file: ($) =>
+      seq(
+        repeat(choice(seq($._statement, $._end), $._end, seq($.shebang, $._end))),
+        // The last line needs no line break.
+        optional(choice(seq($._statement, optional($.comment)), $.comment, $.shebang)),
+      ),
 
-    _cmd_separator: ($) => choice($._newline_or_pipe, $.comment),
+    _newline: (_) => /\n/,
 
-    _separated_statements: ($) =>
-      repeat1(seq(optional($._statement), $._cmd_separator)),
+    // :h line-continuation
+    // A line starting with a backslash continues the previous one, whatever
+    // that line contains. No token spans a line break, so this is all that is
+    // needed to support continuation everywhere.
+    _line_continuation: (_) => /\n[ \t]*\\/,
+    line_continuation_comment: (_) => /\n[ \t]*"\\ [^\n]*/,
+
+    // What ends a statement: the end of the line, or a bar. In a block, the
+    // scanner ends the last line of a file that has no line break, and it ends
+    // a block that it ended implicitly.
+    _end: ($) => choice(seq(optional($.comment), choice($._newline, $._line_end)), "|"),
+
+    // The statements of a block or of a clause. They start on a new line or
+    // after a bar, so the command before them is always ended.
+    _body: ($) => seq($._end, repeat($._block_item)),
+    _block_item: ($) => choice(seq(field("body", $._statement), $._end), $._end),
+
+    // :h :bar
+    // The commands that a command like `:windo` takes as its arguments.
+    _commands: ($) =>
+      prec.right(seq(choice($._statement, $._next), repeat($._next))),
+    _next: ($) => prec.right(seq("|", optional($._statement))),
 
     _statement: ($) =>
-      seq(
-        repeat(":"),
-        choice(
-          $.function_definition,
-          $.let_statement,
-          $.unlet_statement,
-          $.const_statement,
-          $.set_statement,
-          $.setlocal_statement,
-          $.return_statement,
-          $.normal_statement,
-          $.while_loop,
-          $.for_loop,
-          $.if_statement,
-          $.lua_statement,
-          $.range_statement,
-          $.ruby_statement,
-          $.python_statement,
-          $.perl_statement,
-          $.call_statement,
-          $.execute_statement,
-          $.echo_statement,
-          $.echon_statement,
-          $.echohl_statement,
-          $.echomsg_statement,
-          $.echoerr_statement,
-          $.try_statement,
-          $.throw_statement,
-          $.autocmd_statement,
-          $.silent_statement,
-          $.tab_statement,
-          $.vertical_statement,
-          $.belowright_statement,
-          $.aboveleft_statement,
-          $.topleft_statement,
-          $.botright_statement,
-          $.register_statement,
-          $.map_statement,
-          $.augroup_statement,
-          $.bang_filter_statement,
-          $.highlight_statement,
-          $.syntax_statement,
-          $.setfiletype_statement,
-          $.options_statement,
-          $.startinsert_statement,
-          $.stopinsert_statement,
-          $.scriptencoding_statement,
-          $.source_statement,
-          $.global_statement,
-          $.colorscheme_statement,
-          $.command_statement,
-          $.comclear_statement,
-          $.delcommand_statement,
-          $.filetype_statement,
-          $.runtime_statement,
-          $.wincmd_statement,
-          $.sign_statement,
-          $.break_statement,
-          $.continue_statement,
-          $.cnext_statement,
-          $.cprevious_statement,
-          $.unknown_builtin_statement,
-          $.edit_statement,
-          $.enew_statement,
-          $.find_statement,
-          $.ex_statement,
-          $.visual_statement,
-          $.view_statement,
-          $.eval_statement,
-          $.substitute_statement,
-          $.user_command,
-          $.shebang,
-        )
+      choice(
+        $.command,
+        $.let_statement,
+        $.user_command,
+        $.unknown_command,
+        $.range_statement,
+        $.vim9_definition,
+        $.if_statement,
+        $.while_loop,
+        $.for_loop,
+        $.try_statement,
+        $.function_definition,
+        $.augroup_statement,
+        $.highlight_statement,
+        $.set_statement,
+        $.syntax_statement,
+        $.map_statement,
+        $.menu_statement,
+        $.autocmd_statement,
+        $.command_statement,
       ),
 
-    unknown_builtin_statement: ($) =>
-      seq(
-        optional(field("range", alias($._complete_range, $.range))),
-        maybe_bang($, $.unknown_command_name),
-        alias(repeat($.command_argument), $.arguments)
-      ),
+    // Blocks
+    //
+    // The scanner knows which blocks are open. It ends a block that was not
+    // closed where an enclosing block or the file ends, and makes `:endif` and
+    // the like ordinary commands where there is nothing for them to close.
 
-    return_statement: ($) => command($, "return", optional($._expression)),
-
-    break_statement: ($) => command($, "break"),
-    continue_statement: ($) => command($, "continue"),
-
-    scope_dict: ($) => choice($._scope_dict, "a:"),
-
-    normal_statement: ($) =>
-      bang_range_command($, "normal", alias(/ .*/, $.commands)),
-    filetype: ($) => /[a-zA-Z][a-zA-Z_-]*/,
-    _filetype_immediate: ($) =>
-      alias(token.immediate(/[a-zA-Z][a-zA-Z_-]*/), $.filetype),
-    filetypes: ($) =>
-      seq($.filetype, repeat(seq(token.immediate("."), $._filetype_immediate))),
-    setfiletype_statement: ($) =>
-      command(
-        $,
-        "setfiletype",
-        optional(alias("FALLBACK", $.fallback)),
-        $.filetypes
-      ),
-    options_statement: ($) =>
-      choice(command($, "browse", keyword($, "set")), command($, "options")),
-    startinsert_statement: ($) => maybe_bang($, keyword($, "startinsert")),
-    stopinsert_statement: ($) => keyword($, "stopinsert"),
-
-    file_format: ($) => choice(...FILE_FORMAT),
-    _immediate_file_format: ($) =>
-      alias(choice(...FILE_FORMAT.map(token.immediate)), $.file_format),
-
-    encoding: ($) => choice(...ENCODING),
-    _immediate_encoding: ($) =>
-      alias(choice(...ENCODING.map(token.immediate)), $.encoding),
-
-    scriptencoding_statement: ($) =>
-      command($, "scriptencoding", optional($.encoding)),
-
-    cnext_statement: ($) => maybe_bang($, keyword($, "cnext")),
-    cprevious_statement: ($) =>
-      maybe_bang($, choice(keyword($, "cprevious"), keyword($, "cNext"))),
-
-    _runtime_where: ($) => choice("START", "OPT", "PACK", "ALL"),
-    runtime_statement: ($) =>
-      seq(
-        maybe_bang($, keyword($, "runtime")),
-        optional(alias($._runtime_where, $.where)),
-        alias(repeat1($.filename), $.filenames)
-      ),
-
-    wincmd_statement: ($) =>
-      seq(
-        optional($.integer_literal),
-        keyword($, "wincmd"),
-        field("action", /[a-zA-Z=<>]/)
-      ),
-
-    source_statement: ($) =>
-      bang_range_command($, "source", optional(field("file", $.filename))),
-
-    global_statement: ($) =>
-      bang_range_command(
-        $,
-        "global",
-        $._separator_first,
-        $.pattern,
-        $._separator,
-        $._statement
-      ),
-
-    _filetype_state: ($) => choice("on", "off"),
-    _filetype_enable: ($) => sub_cmd($._filetype_state),
-    _filetype_detect: ($) => sub_cmd("detect"),
-    _filetype_plugin: ($) =>
-      sub_cmd("plugin", optional("indent"), $._filetype_state),
-    _filetype_indent: ($) =>
-      sub_cmd("indent", optional("plugin"), $._filetype_state),
-    filetype_statement: ($) =>
-      command(
-        $,
-        "filetype",
-        optional(
-          choice(
-            $._filetype_enable,
-            $._filetype_detect,
-            $._filetype_plugin,
-            $._filetype_indent
-          )
-        )
-      ),
-
-    colorscheme_statement: ($) =>
-      command($, "colorscheme", optional(alias($.filename, $.name))),
-
-    lua_statement: ($) => choice(
-      command($, "lua", choice($.chunk, $.script)),
-      seq("=", choice($.chunk, $.script))
-    ),
-    ruby_statement: ($) => command($, "ruby", choice($.chunk, $.script)),
-    python_statement: ($) => command($, "python", choice($.chunk, $.script)),
-    perl_statement: ($) => command($, "perl", choice($.chunk, $.script)),
-
-    chunk: ($) => /<|(<[^\n<]|[^\s<])[^\n]*/,
-
-    _heredoc_line: ($) => /[^\n]*\n/,
-
-    script: ($) =>
-      seq(
-        "<<",
-        optional(alias("trim", $.parameter)),
-        choice(alias($._script_heredoc_marker, $.marker_definition), "\n"),
-        alias(repeat($._heredoc_line), $.body),
-        alias($._heredoc_end, $.endmarker)
-      ),
-
-    for_loop: ($) =>
-      seq(
-        keyword($, "for"),
-        field("variable", choice($._ident, $.list_assignment)),
-        "in",
-        field("iter", $._expression),
-        $._cmd_separator,
-        alias(optional($._separated_statements), $.body),
-        keyword($, "endfor")
-      ),
-
-    while_loop: ($) =>
-      seq(
-        keyword($, "while"),
-        field("condition", $._expression),
-        $._cmd_separator,
-        alias(optional($._separated_statements), $.body),
-        keyword($, "endwhile")
-      ),
-
+    // :h :if
     if_statement: ($) =>
       seq(
-        keyword($, "if"),
-        field("condition", $._expression),
-        $._cmd_separator,
-        alias(optional($._separated_statements), $.body),
-        repeat($.elseif_statement),
-        optional($.else_statement),
-        keyword($, "endif")
+        keyword($, $._name_if, "if"),
+        optional(field("condition", $._expression)),
+        $._body,
+        repeat(choice($.elseif_clause, $.else_clause)),
+        choice(alias($._name_endif, "endif"), $._implicit_end),
       ),
-
-    elseif_statement: ($) =>
+    elseif_clause: ($) =>
       seq(
-        keyword($, "elseif"),
-        field("condition", $._expression),
-        $._cmd_separator,
-        alias(optional($._separated_statements), $.body)
+        alias($._name_elseif, "elseif"),
+        optional(field("condition", $._expression)),
+        $._body,
+      ),
+    else_clause: ($) => seq(alias($._name_else, "else"), $._body),
+
+    // :h :while
+    while_loop: ($) =>
+      seq(
+        keyword($, $._name_while, "while"),
+        optional(field("condition", $._expression)),
+        $._body,
+        choice(alias($._name_endwhile, "endwhile"), $._implicit_end),
       ),
 
-    else_statement: ($) =>
-      seq(keyword($, "else"), alias(optional($._separated_statements), $.body)),
+    // :h :for
+    for_loop: ($) =>
+      seq(
+        keyword($, $._name_for, "for"),
+        optional(
+          seq(field("variable", $._expression), "in", field("iterable", $._expression)),
+        ),
+        $._body,
+        choice(alias($._name_endfor, "endfor"), $._implicit_end),
+      ),
 
+    // :h :try
     try_statement: ($) =>
       seq(
-        keyword($, "try"),
-        $._cmd_separator,
-        alias(optional($._separated_statements), $.body),
-        repeat($.catch_statement),
-        optional($.finally_statement),
-        keyword($, "endtry")
+        keyword($, $._name_try, "try"),
+        $._body,
+        repeat(choice($.catch_clause, $.finally_clause)),
+        choice(alias($._name_endtry, "endtry"), $._implicit_end),
       ),
-
-    _au_pattern: ($) => choice(/\/.*\//, /\?.*\?/),
-
-    catch_statement: ($) =>
+    catch_clause: ($) =>
       seq(
-        keyword($, "catch"),
-        optional(alias($._au_pattern, $.pattern)),
-        $._cmd_separator,
-        alias(optional($._separated_statements), $.body)
+        alias($._name_catch, "catch"),
+        optional(seq($._pattern_open, optional(pattern($)), optional($._pattern_close))),
+        $._body,
       ),
+    finally_clause: ($) => seq(alias($._name_finally, "finally"), $._body),
 
-    finally_statement: ($) =>
-      seq(
-        keyword($, "finally"),
-        alias(optional($._separated_statements), $.body)
-      ),
-
-    throw_statement: ($) => command($, "throw", $._expression),
-
-    // :h filter
-    _bang_filter_bangs: ($) => seq($.bang, optional($.bang)),
-    _bang_filter_command_argument: ($) =>
-      choice(
-        seq(
-          choice(/\S/, seq("\\", /./)),
-          repeat(choice(...[/\S/, seq("\\", /./)].map(token.immediate)))
-        ),
-        $.string_literal
-      ),
-    _bang_filter_command: ($) =>
-      seq(
-        field("filter", alias($.filename, $.filter_command)),
-        optional($.bang),
-        repeat(alias($._bang_filter_command_argument, $.command_argument))
-      ),
-    bang_filter_statement: ($) =>
-      seq(
-        field("range", alias($._range, $.range)),
-        alias($._bang_filter_bangs, $.bangs),
-        alias($._bang_filter_command, $.command)
-      ),
-
-    // TODO(vigoux): maybe we should find some names here
-    scoped_identifier: ($) => seq($.scope, $.identifier),
-
-    argument: ($) =>
-      seq(
-        "a:",
-        choice(
-          alias(token.immediate(/[a-zA-Z_](\w|#)*/), $.identifier),
-          alias(token.immediate(/[0-9]+/), $.integer_literal)
-        )
-      ),
-
-    _curly_braces_name_expression: ($) => seq("{", $._expression, "}"),
-    _immediate_curly_braces_name_expression: ($) =>
-      seq(token.immediate("{"), $._expression, "}"),
-    identifier: ($) =>
-      seq(
-        choice(
-          /[a-zA-Z_]+/,
-          alias($._curly_braces_name_expression, $.curly_braces_name)
-        ),
-        repeat(
-          choice(
-            token.immediate(/(\w|#)+/),
-            alias(
-              $._immediate_curly_braces_name_expression,
-              $.curly_braces_name
-            )
-          )
-        )
-      ),
-    _immediate_identifier: ($) =>
-      seq(
-        choice(
-          token.immediate(/[a-zA-Z_]+/),
-          alias($._immediate_curly_braces_name_expression, $.curly_braces_name)
-        ),
-        repeat(
-          choice(
-            token.immediate(/(\w|#)+/),
-            alias(
-              $._immediate_curly_braces_name_expression,
-              $.curly_braces_name
-            )
-          )
-        )
-      ),
-    _ident: ($) =>
-      prec.dynamic(1, choice($.scoped_identifier, $.identifier, $.argument)),
-
-    keyword: ($) => /[a-zA-Z_](\w|#)*/,
-
-    _let_operator: ($) =>
-      choice("=", "+=", "-=", "*=", "/=", "%=", ".=", "..="),
-    _assignment_variable: ($) => choice($.identifier, $.scope_dict),
-
-    _let_assignment: ($) =>
-      seq(
-        choice(
-          $._ident,
-          $.env_variable,
-          $.register,
-          $.option,
-          $.index_expression,
-          $.slice_expression,
-          $.field_expression,
-          $.list_assignment
-        ),
-        choice(
-          seq($._let_operator, $._expression),
-          alias($._let_heredoc, $.heredoc)
-        )
-      ),
-    let_statement: ($) =>
-      seq(
-        keyword($, "let"),
-        choice($._let_assignment, repeat($._assignment_variable))
-      ),
-
-    _const_assignment: ($) =>
-      seq(
-        choice($._ident, $.list_assignment),
-        choice(seq("=", $._expression), alias($._let_heredoc, $.heredoc))
-      ),
-    const_statement: ($) =>
-      command(
-        $,
-        "const",
-        choice($._const_assignment, repeat($._assignment_variable))
-      ),
-
-    _let_heredoc: ($) =>
-      seq(
-        "=<<",
-        repeat(alias($._let_heredoc_parameter, $.parameter)),
-        alias($._let_heredoc_marker, $.marker_definition),
-        optional($.comment),
-        "\n",
-        alias(repeat($._heredoc_line), $.body),
-        alias($._heredoc_end, $.endmarker)
-      ),
-
-    // :h :let-heredoc
-    _let_heredoc_parameter: ($) => choice("trim", "eval"),
-
-    option_name: ($) => choice(/[a-z]+/, seq("t_", /[a-zA-Z0-9]+/)),
-
-    no_option: ($) => seq($._no, $.option_name),
-
-    inv_option: ($) =>
-      choice(
-        seq($._inv, $.option_name),
-        seq($.option_name, token.immediate("!"))
-      ),
-
-    default_option: ($) =>
-      seq($.option_name, "&", optional(choice("vi", "vim"))),
-
-    _set_option: ($) =>
-      choice(
-        "all",
-        "all&",
-        $.option_name,
-        seq($.option_name, "?"),
-        $.no_option,
-        $.inv_option,
-        $.default_option
-      ),
-
-    _set_operator: ($) =>
-      choice(...["=", ":", "+=", "^=", "-="].map(token.immediate)),
-
-    set_value: ($) => token.immediate(/([^ \n\t]|\\[\t ])+/),
-
-    _set_rhs: ($) =>
-      seq($._set_operator, optional(field("value", $.set_value))),
-
-    set_item: ($) => seq(field("option", $._set_option), optional($._set_rhs)),
-
-    set_statement: ($) => set_variant($, "set"),
-    setlocal_statement: ($) => set_variant($, "setlocal"),
-
-    unlet_statement: ($) =>
-      seq(maybe_bang($, keyword($, "unlet")), repeat1($._expression)),
-
-    call_statement: ($) =>
-      range_command($, "call", choice($.call_expression, $.method_expression)),
-
-    echo_statement: ($) => echo_variant($, "echo"),
-    echon_statement: ($) => echo_variant($, "echon"),
-    echohl_statement: ($) => seq(keyword($, "echohl"), $.hl_group),
-    echomsg_statement: ($) => echo_variant($, "echomsg"),
-    echoerr_statement: ($) => echo_variant($, "echoerr"),
-
-    execute_statement: ($) => command($, "execute", repeat1($._expression)),
-
-    silent_statement: ($) => command_modifier($, "silent", true),
-    tab_statement: ($) => command_modifier($, "tab", false),
-    vertical_statement: ($) => command_modifier($, "vertical", false),
-    topleft_statement: ($) => command_modifier($, "topleft", false),
-    botright_statement: ($) => command_modifier($, "botright", false),
-
-    aboveleft_statement: ($) =>
-      seq(
-        choice(keyword($, "leftabove"), keyword($, "aboveleft")),
-        $._statement
-      ),
-
-    belowright_statement: ($) =>
-      seq(
-        choice(keyword($, "rightbelow"), keyword($, "belowright")),
-        $._statement
-      ),
-
-    user_command: ($) =>
-      seq(
-        optional(field("range", alias($._complete_range, $.range))),
-        maybe_bang($, $.command_name),
-        alias(repeat($.command_argument), $.arguments)
-      ),
-
-    shebang: ($) => seq('#!', optional(/.+/)),
-
-    command_argument: ($) => choice($.string_literal, /\S+/),
-
+    // :h :function
+    // Without a parameter list, `:function` lists functions and is a `command`.
     function_definition: ($) =>
       seq(
-        maybe_bang($, keyword($, "function")),
-        $.function_declaration,
-        any_order("dict", "range", "abort", "closure"),
-        $._cmd_separator,
-        alias(optional($._separated_statements), $.body),
-        keyword($, "endfunction")
+        keyword($, $._name_function, "function"),
+        optional($.bang),
+        optional(
+          seq($.function_declaration, repeat(choice("range", "abort", "dict", "closure"))),
+        ),
+        $._body,
+        choice(
+          // Anything after `:endfunction` is ignored.
+          seq(alias($._name_endfunction, "endfunction"), optional(args($, $._arg_bar_comment))),
+          $._implicit_end,
+        ),
       ),
+
+    // :h :augroup
+    augroup_statement: ($) =>
+      seq(
+        keyword($, $._name_augroup, "augroup"),
+        optional(field("name", alias($._arg_bar_comment, $.augroup_name))),
+        $._body,
+        choice(
+          seq(alias($._name_endaugroup, "augroup"), alias($._arg_bar_comment, "END")),
+          $._implicit_end,
+        ),
+      ),
+
+    // :h :command-modifiers
+    command_modifier: ($) =>
+      choice(
+        seq(optional(field("range", range($))), field("name", alias($._name_modifier, $.command_name)), optional($.bang)),
+        seq(
+          field("name", alias($._name_filter, $.command_name)),
+          optional($.bang),
+          alias($._filter_pattern, $.pattern),
+        ),
+      ),
+    _modifiers: ($) => repeat1($.command_modifier),
+
+    // A builtin command.
+    command: ($) =>
+      prec.right(choice(
+        $._modifiers,
+        command($, $._name_bar_comment, args($, $._arg_bar_comment)),
+        command($, $._name_bar, args($, $._arg_bar)),
+        command($, $._name_line, args($, $._arg_line)),
+        command($, $._name_expr, $._expression),
+        command($, $._name_expr_list, $._expressions),
+        command($, $._name_substitute, args($, $._arg_substitute)),
+        // :h :lua-heredoc, :h script-here
+        command($, $._name_script, choice(args($, $._arg_line), $.heredoc)),
+        // :h :loadkeymap
+        command(
+          $,
+          $._name_keymap,
+          seq($._block_newline, optional($.keymap_body)),
+        ),
+        // :h :append
+        command(
+          $,
+          $._name_text,
+          seq(
+            $._block_newline,
+            optional(alias($._heredoc_body, $.body)),
+            optional(alias($._heredoc_end, $.endmarker)),
+          ),
+        ),
+        // :h :windo etc.: the rest of the line is a command sequence
+        command($, $._name_do, $._commands),
+        // :h :global
+        command(
+          $,
+          $._name_global,
+          seq(
+            $._pattern_open,
+            optional(pattern($)),
+            optional(seq($._pattern_close, optional($._commands))),
+          ),
+        ),
+      )),
+
+    // :h :let, :h :const
+    let_statement: ($) =>
+      command(
+        $,
+        $._name_let,
+        choice(
+          seq(
+            field("left", $._expression),
+            field("operator", choice("=", "+=", "-=", "*=", "/=", "%=", ".=", "..=")),
+            field("right", $._expression),
+          ),
+          seq(field("left", $._expression), $.heredoc),
+          $._expressions, // lists the variables
+        ),
+      ),
+
+    // :h :highlight
+    highlight_statement: ($) =>
+      command(
+        $,
+        $._name_highlight,
+        choice(
+          seq(alias($._hl_clear, "clear"), optional($.hl_group)),
+          seq(
+            optional(alias($._hl_default, "default")),
+            choice(
+              seq(alias($._hl_link, "link"), $.hl_group, $.hl_group),
+              seq($.hl_group, repeat(choice($.hl_attribute, "NONE"))),
+            ),
+          ),
+        ),
+      ),
+    // These may be shortened to any length.
+    _hl_clear: (_) => /c(l(e(ar?)?)?)?/,
+    _hl_default: (_) => /d(e(f(a(u(lt?)?)?)?)?)?/,
+    _hl_link: (_) => /l(i(nk?)?)?/,
+    hl_group: (_) => /[a-zA-Z0-9_.@-]+/,
+    hl_attribute: ($) =>
+      seq(
+        field("key", alias(/[a-zA-Z]+/, $.hl_key)),
+        "=",
+        field("value", alias(/'[^'\n]*'|[^ \t\r\n|"']+/, $.hl_value)),
+      ),
+
+    // :h :set
+    set_statement: ($) => command($, $._name_set, repeat1($.set_item)),
+    set_item: ($) =>
+      seq(
+        field("option", $.option_name),
+        optional(
+          choice(
+            ...["!", "?", "<", "&", "&vim", "&vi"].map((suffix) => token.immediate(suffix)),
+            seq(
+              field(
+                "operator",
+                choice(...["=", ":", "+=", "^=", "-="].map((op) => token.immediate(op))),
+              ),
+              optional(field("value", $.set_value)),
+            ),
+          ),
+        ),
+      ),
+    option_name: (_) => /[a-zA-Z0-9_]+|<[^> \t\n]+>/,
+    // A backslash escapes blanks, bars and double quotes.
+    set_value: (_) => token.immediate(/([^ \t\r\n|"\\]|\\.?)+/),
+
+    // :h :syntax
+    syntax_statement: ($) =>
+      command(
+        $,
+        $._name_syntax,
+        choice(
+          seq("keyword", $.hl_group, repeat(choice($.syntax_argument, $.keyword))),
+          seq(
+            "match",
+            $.hl_group,
+            repeat($.syntax_argument),
+            $._syntax_pattern,
+            repeat($.syntax_argument),
+          ),
+          seq("region", $.hl_group, repeat(choice($.syntax_argument, $.syntax_region_pattern))),
+          seq("cluster", $.hl_group, repeat($.syntax_argument)),
+          seq("sync", repeat($._syntax_sync)),
+          seq(choice("clear", "list"), repeat($.hl_group)),
+          seq(
+            "include",
+            optional(alias(/@[^ \t\r\n|]+/, $.hl_group)),
+            alias(/[^ \t\r\n|"@]([^\r\n|]*[^ \t\r\n|])?/, $.filename),
+          ),
+          seq(
+            choice(
+              "case",
+              "spell",
+              "conceal",
+              "foldlevel",
+              "iskeyword",
+              "on",
+              "off",
+              "enable",
+              "manual",
+              "reset",
+            ),
+            repeat(alias($._syntax_word, $.value)),
+          ),
+        ),
+      ),
+
+    // :h :syn-arguments
+    // The names are not case sensitive. An argument with a value includes its
+    // `=`, so that a keyword can start with the name of an argument.
+    syntax_argument: ($) =>
+      choice(
+        ...[
+          "contained",
+          "transparent",
+          "oneline",
+          "fold",
+          "display",
+          "extend",
+          "conceal",
+          "concealends",
+          "keepend",
+          "excludenl",
+          "skipwhite",
+          "skipnl",
+          "skipempty",
+        ].map((name) => field("name", alias(caseInsensitive(name), name))),
+        seq(
+          field(
+            "name",
+            choice(
+              ...["contains", "containedin", "nextgroup", "matchgroup", "add", "remove"].map(
+                (name) => alias(token(prec(1, key(name))), name),
+              ),
+            ),
+          ),
+          $._syntax_groups,
+        ),
+        seq(
+          field("name", alias(token(prec(1, key("cchar"))), "cchar")),
+          field("value", alias(token.immediate(/[^\r\n]/), $.value)),
+        ),
+      ),
+    // Blanks are allowed around the commas. The scanner lexes them, since a
+    // comma could also start a pattern.
+    _syntax_groups: ($) =>
+      seq(
+        alias($._listed_group, $.hl_group),
+        repeat(seq(alias($._group_comma, ","), alias($._listed_group, $.hl_group))),
+        optional(alias($._group_trailing_comma, ",")),
+      ),
+    // Group names here may also be patterns.
+    _listed_group: (_) => /[^ \t\r\n|,]+/,
+
+    // A keyword may contain anything but blanks and bars. These rules come
+    // after the arguments, which win where both match.
+    keyword: (_) => /([^ \t\r\n|"\\]|\\.?)([^ \t\r\n|\\]|\\.?)*/,
+    _syntax_word: (_) => /[^ \t\r\n|"][^ \t\r\n|]*/,
+
+    // :h :syn-pattern
+    _syntax_pattern: ($) =>
+      seq(
+        $._pattern_open,
+        optional(pattern($)),
+        optional(seq($._pattern_close, optional($.pattern_offset))),
+      ),
+    pattern_offset: (_) => token.immediate(/[a-z]+=[^ \t\r\n|]*/),
+    syntax_region_pattern: ($) =>
+      seq(
+        field(
+          "name",
+          choice(
+            ...["start", "skip", "end"].map((name) => alias(token(prec(1, key(name))), name)),
+          ),
+        ),
+        $._syntax_pattern,
+      ),
+
+    // :h :syn-sync
+    _syntax_sync: ($) =>
+      choice(
+        "fromstart",
+        seq("ccomment", optional($.hl_group)),
+        seq(
+          field(
+            "name",
+            choice(
+              ...["minlines", "maxlines", "lines", "linebreaks"].map((name) =>
+                alias(token(prec(1, key(name))), name),
+              ),
+            ),
+          ),
+          field("value", alias(/[0-9]+/, $.integer_literal)),
+        ),
+        seq("linecont", $._syntax_pattern),
+        seq("clear", repeat($.hl_group)),
+        prec.right(seq(
+          "match",
+          $.hl_group,
+          optional(seq(choice("grouphere", "groupthere"), $.hl_group)),
+          $._syntax_pattern,
+          repeat($.syntax_argument),
+        )),
+        prec.right(seq(
+          "region",
+          $.hl_group,
+          repeat1(choice($.syntax_argument, $.syntax_region_pattern)),
+        )),
+      ),
+
+    // :h :map, :h :abbreviate
+    // Also the commands that remove a mapping, which have no right-hand side.
+    map_statement: ($) =>
+      command(
+        $,
+        $._name_map,
+        seq(
+          repeat($.map_argument),
+          optional(
+            seq(field("lhs", $.map_side), optional(field("rhs", alias($._map_rhs, $.map_side)))),
+          ),
+        ),
+      ),
+    // :h :map-arguments
+    map_argument: (_) =>
+      token(
+        prec(
+          1,
+          new RegExp(
+            "<(" +
+              ["buffer", "nowait", "silent", "special", "script", "expr", "unique"]
+                .map((name) => caseInsensitive(name).source)
+                .join("|") +
+              ")>",
+          ),
+        ),
+      ),
+    // Ends at a blank.
+    map_side: ($) =>
+      seq(
+        choice($.keycode, $._map_text, "<"),
+        repeat(
+          choice(
+            alias($._immediate_keycode, $.keycode),
+            $._immediate_map_text,
+            token.immediate("<"),
+          ),
+        ),
+      ),
+    // Ends at a bar.
+    _map_rhs: ($) => repeat1(choice($.keycode, $._map_rhs_text, "<")),
+    // :h key-notation
+    keycode: (_) => /<[^<>| \t\r\n]+>/,
+    _immediate_keycode: (_) => token.immediate(/<[^<>| \t\r\n]+>/),
+    // A backslash or CTRL-V escapes the next character.
+    _map_text: (_) => /([^<| \t\r\n\\\x16]|\\.?|\x16.?)+/,
+    _immediate_map_text: (_) =>
+      token.immediate(prec(1, /([^<| \t\r\n\\\x16]|\\.?|\x16.?)+/)),
+    // The same, running across blanks: fewer tokens for the right-hand side.
+    // Directly after the left-hand side, the token above takes precedence.
+    _map_rhs_text: (_) =>
+      /([^<| \t\r\n\\\x16]|\\.?|\x16.?)+([ \t]+([^<| \t\r\n\\\x16]|\\.?|\x16.?)+)*/,
+
+    // :h :menu
+    menu_statement: ($) =>
+      command(
+        $,
+        $._name_menu,
+        seq(
+          repeat($.map_argument),
+          optional(field("priority", $.menu_priority)),
+          optional(
+            seq(field("path", $.map_side), optional(field("rhs", alias($._map_rhs, $.map_side)))),
+          ),
+        ),
+      ),
+    menu_priority: (_) => token(prec(1, /[0-9.]+/)),
+
+    // :h :autocmd
+    // The scanner tells a group from an event by the names of the events.
+    autocmd_statement: ($) =>
+      prec.right(command(
+        $,
+        $._name_autocmd,
+        choice(
+          field("group", alias($._au_group, $.augroup_name)),
+          seq(
+            optional(field("group", alias($._au_group, $.augroup_name))),
+            $.au_event_list,
+            optional(
+              seq(
+                field("pattern", $.au_pattern),
+                repeat(alias($._au_option, $.au_option)),
+                optional($._commands),
+              ),
+            ),
+          ),
+        ),
+      )),
+    au_event_list: ($) =>
+      seq(
+        alias($._au_event, $.au_event),
+        repeat(seq(token.immediate(prec(1, ",")), alias($._au_event, $.au_event))),
+      ),
+    // Ends at a blank.
+    au_pattern: (_) => /([^ \t\r\n\\]|\\.?)+/,
+
+    // :h :command
+    // The replacement text is not parsed: it is a command only after `<args>`
+    // and the like are filled in.
+    command_statement: ($) =>
+      command(
+        $,
+        $._name_command,
+        seq(
+          repeat($.command_attribute),
+          optional(
+            seq(
+              field("defined", alias(/[A-Z][a-zA-Z0-9]*/, $.command_name)),
+              optional(
+                field(
+                  "replacement",
+                  oneOrSeveral($, $._arg_line, $.arguments),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    // :h :command-attributes
+    command_attribute: ($) =>
+      seq(
+        field("name", alias(/-[a-zA-Z]+/, $.attribute_name)),
+        optional(
+          seq(
+            token.immediate("="),
+            field("value", alias(token.immediate(/[^ \t\r\n]+/), $.value)),
+          ),
+        ),
+      ),
+
+    // Arguments, patterns and ranges in more than one token, see `args()`.
+    ...Object.fromEntries(
+      [
+        "_arg_bar_comment",
+        "_arg_bar",
+        "_arg_line",
+        "_arg_substitute",
+        "_arg_user",
+        "_pattern",
+        "_range",
+      ].map(
+        (name) => ["_several" + name, ($) => seq($[name], repeat1($[name]))],
+      ),
+    ),
+
+    // :h user-commands
+    // Whether `|` and `"` belong to the arguments depends on how the command
+    // was defined. They are taken to end the command, as for most commands,
+    // unless quoted.
+    user_command: ($) => command($, $._name_user, args($, $._arg_user)),
+
+    // A lowercase word that is not a command.
+    unknown_command: ($) => command($, $._name_unknown, args($, $._arg_line)),
+
+    // A range without a command jumps to the line.
+    range_statement: ($) => seq(optional($._modifiers), field("range", range($))),
+
+    // :h :range
+    // More than one token only if split by a line continuation.
+
 
     function_declaration: ($) =>
-      prec(
-        PREC.CALL,
-        seq(
-          field("name", choice($._ident, $.field_expression)),
-          field("parameters", $.parameters)
-        )
+      seq(field("name", $._function_name), optional(field("parameters", $.parameters))),
+    // A plain name, `dict.name` or `dict['name']`
+    _function_name: ($) =>
+      choice(
+        $._identifier,
+        alias($._function_field, $.field_expression),
+        alias($._function_index, $.index_expression),
       ),
-
+    _function_field: ($) =>
+      seq(
+        field("value", $._function_name),
+        alias($._field_dot, "."),
+        field("field", alias($._immediate_name, $.identifier)),
+      ),
+    _function_index: ($) =>
+      seq(
+        field("value", $._function_name),
+        $._immediate_bracket,
+        field("index", $._expression),
+        "]",
+      ),
     parameters: ($) =>
       seq(
         "(",
-        choice(
-          $.spread,
-          seq(commaSep($.default_parameter), optional(seq(",", $.spread))),
+        optional(
           seq(
-            commaSep($.identifier),
-            optional(seq(",", commaSep($.default_parameter))),
-            optional(seq(",", $.spread))
-          )
+            commaSep1(choice($.identifier, $.default_parameter, $.spread)),
+            optional(","),
+          ),
         ),
-        ")"
+        ")",
       ),
-
     default_parameter: ($) =>
       seq(field("name", $.identifier), "=", field("value", $._expression)),
+    spread: (_) => "...",
 
-    // :h :_!
-    bang: ($) => token.immediate("!"),
+    // :h expression-syntax
 
-    at: ($) => "@",
+    _expressions: ($) => prec(PREC.LIST, repeat1(prec(PREC.LIST, $._expression))),
 
-    spread: ($) => "...",
+    // An expression is one of a few kinds, which is all that the rules below
+    // tell apart. This rule is inlined: reducing every operand to it would cost
+    // a third of the time it takes to parse an expression.
+    _expression: ($) => choice($._dict_like, $._value),
 
-    _printable: ($) => /[^\t\n\v\f\r]/,
-
-    // :h 10.3
-
-    mark: ($) => /'./,
-
-    range_statement: ($) => $._range,
-
-    _range: ($) => choice(alias("%", $.file), $._range_explicit),
-
-    _range_explicit: ($) =>
-      seq(
-        field("start", $._range_marker),
-        optional(seq(choice(",", ";"), field("end", $._range_marker)))
-      ),
-
-    _range_marker: ($) =>
+    _value: ($) =>
       choice(
         $.integer_literal,
-        $.current_line,
-        $.next_line,
-        $.last_line,
-        seq("/", $.pattern, optional(token.immediate("/"))),
-        seq("?", $.pattern, optional(token.immediate("?"))),
-        $.previous_pattern,
-        $.mark
-      ),
-
-    _complete_range: ($) =>
-      choice(alias("%", $.file), $._complete_range_explicit),
-
-    _complete_range_explicit: ($) =>
-      seq(
-        field("start", $._complete_range_marker),
-        optional(seq(choice(",", ";"), field("end", $._complete_range_marker)))
-      ),
-
-    _complete_range_marker: ($) =>
-      choice(
-        $.integer_literal,
-        $.current_line,
-        $.next_line,
-        $.last_line,
-        seq("/", $.pattern, token.immediate("/")),
-        seq("?", $.pattern, token.immediate("?")),
-        $.previous_pattern,
-        $.mark
-      ),
-
-    current_line: ($) => ".",
-    next_line: ($) => "+",
-    last_line: ($) => "$",
-    previous_pattern: ($) => choice("\\/", "\\?", "\\&"),
-
-    // :h :@
-    register_statement: ($) => $.register,
-
-    map_statement: ($) =>
-      seq(
-        field(
-          "cmd",
-          choice(
-            ...[
-              "map",
-              "nmap",
-              "vmap",
-              "xmap",
-              "smap",
-              "omap",
-              "imap",
-              "lmap",
-              "cmap",
-              "tmap",
-              "noremap",
-              "vnoremap",
-              "nnoremap",
-              "xnoremap",
-              "snoremap",
-              "onoremap",
-              "inoremap",
-              "lnoremap",
-              "cnoremap",
-              "tnoremap",
-            ].map((name) => keyword($, name))
-          )
-        ),
-        MAP_OPTIONS,
-        $._map_definition
-      ),
-
-    _map_definition: ($) =>
-      choice(
-        seq(
-          "<expr>",
-          MAP_OPTIONS,
-          field("lhs", alias($._map_lhs, $.map_side)),
-          field("rhs", $._expression)
-        ),
-        seq(
-          field("lhs", alias($._map_lhs, $.map_side)),
-          field("rhs", alias($._map_rhs, $.map_side))
-        )
-      ),
-
-    // All keycodes should be match case insensitively (this makes it awful to read)
-    _keycode_modifier: ($) => token.immediate(/([SsCcMmAaDd]|[Aa][lL][tT])-/),
-    _keycode_in: ($) =>
-      choice(
-        ...[
-          /[Nn][Uu][Ll]/, // Nul
-          /[Bb][Ss]/, // BS
-          /[Tt][aA][bB]/, // Tab
-          /[Nn][Ll]/, // NL
-          /[Cc][Rr]/, // CR
-          /[Rr][eE][tT][uU][rR][nN]/, // Return
-          /[kK]?[Ee][nN][tT][eE][rR]/, // [k]Enter
-          /[Ee][sS][cC]/, // Esc
-          /[Ss][pP][aA][cC][eE]/, // Space
-          /[lL][tT]/, // lt
-          /[Bb][sS][lL][aA][sS][hH]/, // Bslash
-          /[Bb][aA][rR]/, // Bar
-          /[kK]?[Dd][eE][lL]/, // [k]Del
-          /[xX]?[Cc][Ss][Ii]/, // [x]CSI
-          /[Ee][Oo][Ll]/, // EOL
-          /[Ii][gG][nN][oO][rR][eE]/, // Ignore
-          /[Nn][Oo][Pp]/, // Nop
-          /([kK]|([SsCc]-))?[Uu][pP]/, // [k|S-|C-]Up
-          /([kK]|([SsCc]-))?[Dd][oO][wW][nN]/, // [k|S-|C-]Down
-          /([kK]|([SsCc]-))?[Ll][eE][fF][tT]/, // [k|S-|C-]Left
-          /([kK]|([SsCc]-))?[Rr][iI][gG][hH][tT]/, // [k|S-|C-]Right
-          /([SsCc]-)?[Ll][eE][fF][tT][Mm][oO][uU][sS][eE]/, // <S|C>-LeftMouse
-          /([SsCc]-)?[Rr][iI][gG][hH][tT][Mm][oO][uU][sS][eE]/, // <S|C>-RightMouse
-          /([Ss]-)?[Ff][0-9]{1,2}/, // [S-]F<1-12>
-          /[Hh][eE][lL][pP]/, // Help
-          /[Uu][nN][dD][oO]/, // Undo
-          /[Ii][nN][sS][eE][rR][tT]/, // Insert
-          /[kK]?[Hh][oO][mM][eE]/, // [k]Home
-          /[kK]?[Ee][nN][dD]/, // [k]End
-          /[kK]?[Pp][aA][gG][eE][Uu][pP]/, // [k]PageUp
-          /[kK]?[Pp][aA][gG][eE][Dd][oO][wW][nN]/, // [k]PageDown
-          /[kK][Pp][lL][uU][sS]/, // kPlus
-          /[kK][Mm][iI][nN][uU][sS]/, // kMinus
-          /[kK][Mm][uU][lL][tT][iI][pP][lL][yY]/, // kMultiply
-          /[kK][Dd][iI][vV][iI][dD][eE]/, // kDivide
-          /[kK][Pp][oO][iI][nN][tT]/, // kPoint
-          /[kK][Cc][oO][mM][mM][aA]/, // kComma
-          /[kK][Ee][qQ][uU][aA][lL]/, // kEqual
-          /[kK][0-9]/, // k<0-9>
-          /([Ll][oO][cC][aA][lL])?[Ll][eE][aA][dD][eE][rR]/, // [Local]Leader
-          /[Ss][Ii][Dd]/, // SID
-          /[Pp][lL][uU][gG]/, // Plug
-          /([Ss]-)?[Cc][hH][aA][rR]-(0[0-7]+|0[xX][0-9a-fA-F]+|[0-9]+)+/, // [S-]Char-...
-        ].map(token.immediate),
-        seq($._keycode_modifier, choice(token.immediate(/\S/), $._keycode_in)) // (<S|C|M|A|D|Alt>-)+...
-      ),
-    _immediate_keycode: ($) =>
-      seq(token.immediate("<"), $._keycode_in, token.immediate(">")),
-    keycode: ($) => seq("<", $._keycode_in, token.immediate(">")),
-
-    _map_lhs: ($) => keys($, /\S/),
-    _map_rhs_statement: ($) =>
-      seq(
-        alias(/<[Cc][Mm][Dd]>/, $.keycode),
-        // :h map_bar
-        sep1($._statement, choice("\\|", alias(/<[Bb][Aa][Rr]>/, $.keycode))),
-        alias(/<[Cc][Rr]>/, $.keycode)
-      ),
-    _map_rhs: ($) => choice(keys($, /[^\s|]/, /[^|\n]/), $._map_rhs_statement),
-
-    // :h sign
-
-    _sign_name: ($) => choice($.integer_literal, $.identifier),
-
-    _sign_define_arg_text: ($) => seq($._printable, optional($._printable)),
-    _sign_define_argument: ($) =>
-      choice(
-        key_val_arg("icon", optional($.filename)),
-        key_val_arg("linehl", optional($.hl_group)),
-        key_val_arg("numhl", optional($.hl_group)),
-        key_val_arg("text", optional(alias($._sign_define_arg_text, $.text))),
-        key_val_arg("texthl", optional($.hl_group)),
-        key_val_arg("culhl", optional($.hl_group))
-      ),
-
-    _sign_define: ($) =>
-      sub_cmd(
-        "define",
-        field("name", $._sign_name),
-        repeat(alias($._sign_define_argument, $.sign_argument))
-      ),
-
-    _sign_undefine: ($) => sub_cmd("undefine", field("name", $._sign_name)),
-
-    _sign_list: ($) => sub_cmd("list", optional(field("name", $._sign_name))),
-
-    // :h sign-place
-    _sign_place_place_argument: ($) =>
-      choice(
-        key_val_arg("line", $.integer_literal),
-        key_val_arg("name", $._sign_name),
-        key_val_arg("buffer", $.integer_literal),
-        key_val_arg("group", $.hl_group),
-        key_val_arg("priority", $.integer_literal),
-        key_val_arg("file", $.filename)
-      ),
-    _sign_place_place: ($) =>
-      seq(
-        field("id", $.integer_literal),
-        repeat1(alias($._sign_place_place_argument, $.sign_argument))
-      ),
-    // :h sign-place-list
-    _sign_place_list_argument: ($) =>
-      choice(
-        key_val_arg("file", $.filename),
-        key_val_arg("buffer", $.integer_literal),
-        key_val_arg(
-          "group",
-          choice($.hl_group, alias(token.immediate("*"), $.wildcard))
-        )
-      ),
-    _sign_place_list: ($) =>
-      repeat1(alias($._sign_place_list_argument, $.sign_argument)),
-    _sign_place: ($) =>
-      sub_cmd("place", choice($._sign_place_place, $._sign_place_list)),
-
-    _sign_unplace_cursor_argument: ($) =>
-      key_val_arg(
-        "group",
-        choice($.hl_group, alias(token.immediate("*"), $.wildcard))
-      ),
-    _sign_unplace_cursor: ($) =>
-      alias($._sign_unplace_cursor_argument, $.sign_argument),
-    _sign_unplace_id_argument: ($) =>
-      choice(
-        key_val_arg("file", $.filename),
-        key_val_arg("buffer", $.integer_literal),
-        key_val_arg(
-          "group",
-          choice($.hl_group, alias(token.immediate("*"), $.wildcard))
-        )
-      ),
-    _sign_unplace_id: ($) =>
-      seq(
-        field("id", choice($.integer_literal, alias("*", $.wildcard))),
-        repeat(alias($._sign_unplace_id_argument, $.sign_argument))
-      ),
-    _sign_unplace: ($) =>
-      sub_cmd(
-        "unplace",
-        optional(choice($._sign_unplace_cursor, $._sign_unplace_id))
-      ),
-
-    _sign_jump_argument: ($) =>
-      choice(
-        key_val_arg("file", $.filename),
-        key_val_arg("buffer", $.integer_literal),
-        key_val_arg("group", $.hl_group)
-      ),
-    _sign_jump: ($) =>
-      sub_cmd(
-        "jump",
-        field("id", choice($.integer_literal, alias("*", $.wildcard))),
-        repeat(alias($._sign_jump_argument, $.sign_argument))
-      ),
-
-    sign_statement: ($) =>
-      seq(
-        keyword($, "sign"),
-        choice(
-          $._sign_define,
-          $._sign_undefine,
-          $._sign_list,
-          $._sign_place,
-          $._sign_unplace,
-          $._sign_jump
-        )
-      ),
-
-    // :h variable
-    _variable: ($) =>
-      prec.left(
-        0,
-        choice(
-          $.scope_dict,
-          $._ident,
-          $.string_literal,
-          $.float_literal,
-          $.integer_literal,
-          $.list,
-          $.env_variable,
-          $.register,
-          $.option,
-          $.lambda_expression,
-          $.dictionnary,
-          $.literal_dictionary
-        )
-      ),
-
-    //:h expression-syntax
-    _expression: ($) =>
-      choice(
-        $._variable,
+        $.float_literal,
+        $.blob_literal,
+        $.string_literal,
+        alias($._continued_string, $.string_literal),
+        $.interpolated_string,
+        $.list,
+        $.dictionary,
+        $.literal_dictionary,
+        $.lambda_expression,
+        $.option,
+        $.env_variable,
+        $.register,
+        $.unary_operation,
+        $.binary_operation,
         $.ternary_expression,
+      ),
+
+    // Expressions that can be a Dictionary, and so can be followed by `.name`.
+    // Also inlined, so that a plain identifier is used as it is.
+    _dict_like: ($) => choice($.identifier, $._compound),
+
+    _compound: ($) =>
+      choice(
+        alias($._curly_identifier, $.identifier),
+        $.scoped_identifier,
+        $.scope_dict,
+        $.field_expression,
         $.index_expression,
         $.slice_expression,
-        $.binary_operation,
-        seq("(", $._expression, ")"),
-        $.unary_operation,
-        $.field_expression,
         $.call_expression,
-        $.method_expression
+        $.method_expression,
+        $.parenthesized_expression,
       ),
 
     ternary_expression: ($) =>
-      prec.left(
+      prec.right(
         PREC.TERNARY,
         seq(
           field("condition", $._expression),
           "?",
           field("left", $._expression),
           ":",
-          field("right", $._expression)
-        )
+          field("right", $._expression),
+        ),
       ),
-
-    // Shamelessly stolen from tree-sitter-lua
-    match_case: ($) => choice("#", "?"),
 
     binary_operation: ($) =>
       choice(
-        ...[
-          ["||", PREC.OR],
-          ["&&", PREC.AND],
-          ["+", PREC.PLUS],
-          ["-", PREC.PLUS],
-          ["*", PREC.MULTI],
-          ["/", PREC.MULTI],
-          ["%", PREC.MULTI],
-          ["..", PREC.CONCAT],
-          [".", PREC.CONCAT],
-        ].map(([operator, precedence]) =>
-          prec.left(
-            precedence,
-            bin_left_right($._expression, operator, $._expression)
-          )
+        prec.right(PREC.TERNARY, binary($, "??")),
+        prec.left(PREC.OR, binary($, "||")),
+        prec.left(PREC.AND, binary($, "&&")),
+        // An appended `#` or `?` matches or ignores case.
+        ...COMPARISONS.flatMap((op) => [op, op + "#", op + "?"]).map((op) =>
+          prec.left(PREC.COMPARE, binary($, op)),
         ),
-        ...["==", "!=", ">", ">=", "<", "<=", "=~", "!~", "is", "isnot"].map(
-          (operator) =>
-            prec.left(
-              PREC.COMPARE,
-              bin_left_right(
-                $._expression,
-                seq(operator, optional($.match_case)),
-                $._expression
-              )
-            )
-        )
+        ...["+", "-", ".", ".."].map((op) => prec.left(PREC.PLUS, binary($, op))),
+        ...["*", "/", "%"].map((op) => prec.left(PREC.MULTI, binary($, op))),
       ),
 
     unary_operation: ($) =>
-      prec.left(PREC.UNARY, seq(choice("-", "!", "+"), $._expression)),
-
-    // :h floating-point-format
-    float_literal: ($) => {
-      const digits = /[0-9]+/;
-      const sign = /[+-]?/;
-
-      return token(
-        seq(sign, digits, ".", digits, optional(seq(/[eE]/, sign, digits)))
-      );
-    },
-
-    integer_literal: ($) =>
-      token(
-        seq(
-          optional(/[-+]/),
-          choice(
-            seq(choice("0x", "0X"), /[A-Fa-f0-9]+/),
-            seq("0", /[0-7]+/),
-            seq(choice("0b", "0B"), /[0-1]+/),
-            /[0-9]+/
-          )
-        )
+      choice(
+        prec(
+          PREC.UNARY,
+          seq(field("operator", choice("!", "-", "+")), field("argument", $._expression)),
+        ),
+        // A sign belongs to a number before anything else: `-1->abs()`
+        prec(
+          PREC.NUMBER,
+          seq(
+            field("operator", choice("-", "+")),
+            field("argument", choice($.integer_literal, $.float_literal)),
+          ),
+        ),
       ),
 
-    list: ($) => seq("[", commaSep($._expression), optional(","), "]"),
-    // Trailing commas are not allowed in assignments, but `; <ident>` are
-    list_assignment: ($) =>
-      seq("[", commaSep($._expression), optional(seq(";", $._expression)), "]"),
-
+    // No blanks are allowed before the bracket: `:echo a [1]` shows two values.
     index_expression: ($) =>
       prec(
-        PREC.CALL,
+        PREC.POSTFIX,
         seq(
           field("value", $._expression),
-          "[",
+          $._immediate_bracket,
           field("index", $._expression),
-          "]"
-        )
+          "]",
+        ),
       ),
 
     slice_expression: ($) =>
       prec(
-        PREC.CALL,
+        PREC.POSTFIX,
         seq(
           field("value", $._expression),
-          "[",
+          $._immediate_bracket,
           optional(field("start", $._expression)),
           ":",
           optional(field("stop", $._expression)),
-          "]"
-        )
+          "]",
+        ),
       ),
 
     field_expression: ($) =>
-      prec.left(
-        PREC.CALL,
-        seq(field("value", $._expression), ".", field("field", $.identifier))
+      prec(
+        PREC.POSTFIX,
+        seq(
+          field("value", $._dict_like),
+          alias($._field_dot, "."),
+          field("field", alias($._immediate_name, $.identifier)),
+        ),
       ),
 
     call_expression: ($) =>
       prec(
-        PREC.CALL,
-        seq(
-          field("function", $._expression),
-          "(",
-          optional(commaSep1($._expression)),
-          ")"
-        )
-      ),
-
-    eval_statement: ($) => command($, "eval", $._expression),
-
-    substitute_statement: ($) => range_command($, "substitute", $.pattern),
-
-    _method_call_expression: ($) =>
-      seq(
-        field(
-          "function",
-          choice(
-            alias($._immediate_identifier, $.identifier),
-            alias($._immediate_lambda_expression, $.lambda_expression)
-          )
+        PREC.POSTFIX,
+        choice(
+          seq(field("function", $._dict_like), "(", optional(call_arguments($)), ")"),
+          seq(
+            field("function", $.lambda_expression),
+            $._immediate_parenthesis,
+            optional(call_arguments($)),
+            ")",
+          ),
+          // :h v:lua-call
+          seq(
+            field("function", $._dict_like),
+            alias($._immediate_string, $.string_literal),
+          ),
         ),
-        token.immediate("("),
-        optional(commaSep1($._expression)),
-        ")"
       ),
 
+    // :h method
     method_expression: ($) =>
       prec(
-        PREC.CALL,
+        PREC.POSTFIX,
         seq(
           field("value", $._expression),
           "->",
-          alias($._method_call_expression, $.call_expression)
-        )
-      ),
-
-    // Use default :h isfname
-    filename: ($) =>
-      seq(
-        // First character of a filename is not immediate
-        choice(
-          /[A-Za-z0-9]/,
-          /[/._+,#$%~=-]/,
-          // Include windows characters
-          /[\\{}\[\]:@!]/,
-          // Allow wildcard
-          /[*]/,
-          // Escaped character
-          seq("\\", /./)
+          field("function", choice($._identifier, $.lambda_expression)),
+          $._immediate_parenthesis,
+          optional(call_arguments($)),
+          ")",
         ),
-        repeat(
-          choice(
-            ...[
-              /[A-Za-z0-9]/,
-              /[/._+,#$%~=-]/,
-              // Include windows characters
-              /[\\{}\[\]:@!]/,
-              // Allow wildcard
-              /[*]/,
-              // Escaped character
-              seq("\\", /./),
-            ].map(token.immediate)
-          )
-        )
       ),
 
-    // :h pattern
-    pattern_multi: ($) =>
-      choice("*", /\\[+=?]/, /\\@[!>=]|<[=!]/, /\\\{-?[0-9]*,?[0-9]*}/),
+    parenthesized_expression: ($) => seq("(", $._expression, ")"),
 
-    _pattern_ordinary_atom: ($) =>
-      repeat1(
-        choice(
-          seq(
-            "[",
-            repeat(
-              choice(
-                seq("\\", /./), // escaped character
-                /[^\]\n\\]/ // any character besides ']', '\' or '\n'
-              )
-            ),
-            "]"
-          ), // square-bracket-delimited character class
-          seq("\\", /./), // escaped character
-          /[^\\\[\n]/ // any character besides '[', '\' or '\n'
-        )
+    _immediate_bracket: (_) => token.immediate("["),
+    _immediate_parenthesis: (_) => token.immediate("("),
+
+    // :h expr-number
+    integer_literal: (_) =>
+      token(choice(/0[xX][0-9a-fA-F]+/, /0[bB][01]+/, /0[oO][0-7]+/, /[0-9]+/)),
+    float_literal: (_) => /[0-9]+\.[0-9]+([eE][+-]?[0-9]+)?/,
+    blob_literal: (_) => /0[zZ][0-9a-fA-F.]*/,
+
+    // :h expr-string
+    // A string is a single token from the scanner, unless it is split by a
+    // line continuation.
+    _continued_string: ($) =>
+      seq($._string_open, repeat($._string_middle), $._string_close),
+
+    // :h interpolated-string
+    interpolated_string: ($) =>
+      seq(
+        $._interpolation_start,
+        repeat(choice($._interpolation_content, $.interpolation)),
+        $._interpolation_end,
+      ),
+    interpolation: ($) => seq("{", $._expression, "}"),
+
+    // The last item of a list to unpack into (`:let [a, b; rest] = ...`) is
+    // accepted everywhere.
+    list: ($) =>
+      seq(
+        "[",
+        optional(seq(commaSep1($._expression), optional(","))),
+        optional(seq(";", field("rest", $._expression))),
+        "]",
       ),
 
-    _pattern_atom: ($) =>
-      prec.left(
-        choice(
-          $._pattern_ordinary_atom,
-          seq("\\(", $.pattern, "\\)"),
-          seq("\\%(", $.pattern, "\\)"),
-          seq("\\z(", $.pattern, "\\)")
-        )
-      ),
-
-    _pattern_piece: ($) => seq($._pattern_atom, optional($.pattern_multi)),
-
-    _pattern_concat: ($) => repeat1($._pattern_piece),
-
-    _pattern_branch: ($) => sep1($._pattern_concat, "\\&"),
-
-    pattern: ($) => prec.left(sep1($._pattern_branch, "\\|")),
-
-    env_variable: ($) => seq("$", $.identifier),
-
-    // :h registers
-    register: ($) => /@["0-9a-zA-Z:.%#=*+_/-@]/,
-
-    option: ($) => seq("&", optional($.scope), $.option_name),
-
-    dictionnary_entry: ($) =>
+    dictionary: ($) =>
+      seq("{", optional(seq(commaSep1($.dictionary_entry), optional(","))), "}"),
+    dictionary_entry: ($) =>
       seq(field("key", $._expression), ":", field("value", $._expression)),
 
-    dictionnary: ($) =>
-      seq("{", commaSep($.dictionnary_entry), optional(","), "}"),
-
     // :h literal-Dict
-    _literal_dictionary_entry: ($) =>
-      seq(field("key", $.literal_key), ":", field("value", $._expression)),
-
-    literal_key: ($) => /[0-9a-zA-Z_-]+/,
-
     literal_dictionary: ($) =>
-      seq("#{", commaSep($._literal_dictionary_entry), optional(","), "}"),
+      seq(
+        "#{",
+        optional(seq(commaSep1(alias($._literal_entry, $.dictionary_entry)), optional(","))),
+        "}",
+      ),
+    _literal_entry: ($) =>
+      seq(field("key", $.literal_key), ":", field("value", $._expression)),
+    literal_key: (_) => /[0-9a-zA-Z_-]+/,
 
     // :h lambda
+    // The scanner looks ahead for the arrow to tell this from a dictionary.
     lambda_expression: ($) =>
-      seq("{", commaSep($.identifier), "->", $._expression, "}"),
-    _immediate_lambda_expression: ($) =>
       seq(
-        token.immediate("{"),
-        commaSep($.identifier),
+        $._lambda_open,
+        optional(commaSep1(choice($.identifier, $.spread))),
         "->",
         $._expression,
-        "}"
+        "}",
       ),
 
-    // :h ++opt
-    _plus_plus_opt_bad: ($) =>
-      choice(...[/./, "keep", "drop"].map(token.immediate)),
-    plus_plus_opt: ($) =>
+    // :h internal-variables, :h curly-braces-names
+    // A plain name is a single token, so that the most common operand needs
+    // no reduction at all.
+    identifier: (_) => /[a-zA-Z_][a-zA-Z0-9_#]*/,
+    _identifier: ($) =>
+      choice($.identifier, alias($._curly_identifier, $.identifier), $.scoped_identifier),
+    // A name with `{expr}` parts
+    _curly_identifier: ($) =>
       seq(
-        "++",
         choice(
-          key_val_arg(
-            choice(token.immediate("ff"), token.immediate("fileformat")),
-            $._immediate_file_format
+          seq(
+            alias($.identifier, "name"),
+            alias($._immediate_curly_braces_name, $.curly_braces_name),
           ),
-          key_val_arg(
-            choice(token.immediate("enc"), token.immediate("encoding")),
-            $._immediate_encoding
-          ),
-          key_val_arg(
-            choice(token.immediate("bin"), token.immediate("binary"))
-          ),
-          key_val_arg(
-            choice(token.immediate("nobin"), token.immediate("nobinary"))
-          ),
-          key_val_arg(token.immediate("bad"), $._plus_plus_opt_bad),
-          key_val_arg(token.immediate("edit"))
-        )
+          $.curly_braces_name,
+        ),
+        repeat(choice($._immediate_name, alias($._immediate_curly_braces_name, $.curly_braces_name))),
       ),
-
-    // :h +cmd
-    _plus_cmd_arg: ($) =>
-      repeat1(
-        choice(
-          seq(token.immediate("\\"), token.immediate(/./)), // escaped character
-          token.immediate(/[^ \n]/) // any character besides ' ' and newline
-        )
-      ),
-    _plus_cmd_number: ($) =>
-      prec(2, alias(token.immediate(/[0-9]+/), $.integer_literal)),
-    _plus_cmd_command: ($) => prec(1, alias($._plus_cmd_arg, $.command)),
-    _plus_cmd_pattern: ($) => seq("/", alias($._plus_cmd_arg, $.pattern)),
-    plus_cmd: ($) =>
+    scoped_identifier: ($) =>
       seq(
-        "+",
-        optional(
-          choice($._plus_cmd_number, $._plus_cmd_pattern, $._plus_cmd_command)
-        )
+        $.scope,
+        choice(
+          alias($._immediate_name, $.identifier),
+          alias($._immediate_curly_identifier, $.identifier),
+        ),
       ),
+    // A name with `{expr}` parts after a scope
+    _immediate_curly_identifier: ($) =>
+      seq(
+        optional($._immediate_name),
+        alias($._immediate_curly_braces_name, $.curly_braces_name),
+        repeat(choice($._immediate_name, alias($._immediate_curly_braces_name, $.curly_braces_name))),
+      ),
+    curly_braces_name: ($) => seq("{", $._expression, "}"),
+    _immediate_curly_braces_name: ($) => seq(token.immediate("{"), $._expression, "}"),
+    _immediate_name: (_) => token.immediate(/[a-zA-Z0-9_#]+/),
 
-    ...Object.fromEntries(
-      Object.entries(autocmd).map(([key, fn]) => [key, $ => fn($)])
-    ),
-    ...Object.fromEntries(
-      Object.entries(cmd).map(([key, fn]) => [key, $ => fn($)])
-    ),
-    ...Object.fromEntries(
-      Object.entries(highlight).map(([key, fn]) => [key, $ => fn($)])
-    ),
-    ...Object.fromEntries(
-      Object.entries(syntax).map(([key, fn]) => [key, $ => fn($)])
-    ),
-    ...Object.fromEntries(
-      Object.entries(edit).map(([key, fn]) => [key, $ => fn($)])
-    ),
+    // A scope without a name is the Dictionary of its variables.
+    scope_dict: ($) => $.scope,
+    scope: (_) => token(choice(/[bwtglsav]:/, /<[sS][iI][dD]>/)),
+
+    // :h expr-option, :h expr-env, :h expr-register
+    option: (_) => /&([lg]:)?[a-zA-Z_][a-zA-Z0-9_]*/,
+    env_variable: (_) => /\$[a-zA-Z0-9_]*/,
+    register: (_) => /@["0-9a-zA-Z:.%#=*+~_\/@-]/,
+
+    // :h :let-heredoc
+    // The body is not Vimscript: line continuations do not apply in it.
+    heredoc: ($) =>
+      seq(
+        $._heredoc_open,
+        repeat(alias($._heredoc_parameter, $.parameter)),
+        optional(alias($._heredoc_marker, $.marker_definition)),
+        optional($.comment),
+        $._block_newline,
+        optional(alias($._heredoc_body, $.body)),
+        // A heredoc may also run to the end of the file.
+        optional(alias($._heredoc_end, $.endmarker)),
+      ),
   },
 });
 
-function command_modifier($, name, bang) {
-  let inner = keyword($, name);
-  if (bang) {
-    inner = maybe_bang($, inner);
-  }
-  return seq(inner, $._statement);
+function binary($, operator) {
+  return seq(
+    field("left", $._expression),
+    field("operator", operator),
+    field("right", $._expression),
+  );
 }
 
-function _cmd_range($) {
-  return seq(field("range", alias($._complete_range, $.range)), optional(":"));
+function call_arguments($) {
+  return seq(commaSep1($._expression), optional(","));
 }
-function range_command($, cmd, ...args) {
-  return seq(optional(_cmd_range($)), keyword($, cmd), ...args);
+
+// A word in any case.
+function caseInsensitive(word) {
+  return new RegExp(
+    word.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`),
+  );
 }
-function bang_range_command($, cmd, ...args) {
+
+// The name of an argument with a value, including its `=`.
+function key(name) {
+  return new RegExp(caseInsensitive(name).source + "[ \\t]*=");
+}
+
+function commaSep1(rule) {
+  return seq(rule, repeat(seq(",", rule)));
+}
+
+// The command that opens a block. Its name, like those of the commands that
+// continue or close the block, is an anonymous node named after the command,
+// however the command was abbreviated.
+function keyword($, name_token, name) {
   return seq(
-    optional(_cmd_range($)),
-    keyword($, cmd),
+    optional($._modifiers),
+    optional(field("range", range($))),
+    alias(name_token, name),
+  );
+}
+
+function command($, name_token, arguments_rule) {
+  return seq(
+    optional($._modifiers),
+    optional(field("range", range($))),
+    field("name", alias(name_token, $.command_name)),
     optional($.bang),
-    ...args
+    optional(arguments_rule),
   );
 }
 
-function bin_left_right(left, operator, right) {
-  return seq(field("left", left), operator, field("right", right));
+// A node that is one token from the scanner, unless a line continuation
+// splits it. The token itself is the node then, which saves a reduction.
+function oneOrSeveral($, token, node) {
+  return choice(alias(token, node), alias($["_several" + token.name], node));
 }
 
-function echo_variant($, cmd) {
-  return command($, cmd, repeat($._expression));
+function args($, token) {
+  return field("arguments", oneOrSeveral($, token, $.arguments));
 }
 
-function set_variant($, cmd) {
-  return command($, cmd, sep1($.set_item, " "));
+// :h :range
+function range($) {
+  return oneOrSeveral($, $._range, $.range);
 }
 
-function any_order(...args) {
-  return repeat(choice(...args));
-}
-
-function keys($, allowed_first, allowed_after = allowed_first) {
-  return seq(
-    choice(allowed_first, "<", seq("\\", /./), $.keycode),
-    repeat(
-      choice(
-        token.immediate(allowed_after),
-        token.immediate("<"),
-        seq(token.immediate("\\"), token.immediate(/./)),
-        alias($._immediate_keycode, $.keycode)
-      )
-    )
-  );
+function pattern($) {
+  return oneOrSeveral($, $._pattern, $.pattern);
 }
