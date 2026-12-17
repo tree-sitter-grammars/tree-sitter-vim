@@ -44,6 +44,8 @@ export default grammar({
     $._name_script,
     $._name_keymap,
     $._name_text,
+    $._name_highlight,
+    $._name_set,
     $._name_if,
     $._name_elseif,
     $._name_else,
@@ -141,6 +143,8 @@ export default grammar({
         $.try_statement,
         $.function_definition,
         $.augroup_statement,
+        $.highlight_statement,
+        $.set_statement,
       ),
 
     // Blocks
@@ -300,6 +304,53 @@ export default grammar({
           $._expressions, // lists the variables
         ),
       ),
+
+    // :h :highlight
+    highlight_statement: ($) =>
+      command(
+        $,
+        $._name_highlight,
+        choice(
+          seq(alias($._hl_clear, "clear"), optional($.hl_group)),
+          seq(
+            optional(alias($._hl_default, "default")),
+            choice(
+              seq(alias($._hl_link, "link"), $.hl_group, $.hl_group),
+              seq($.hl_group, repeat(choice($.hl_attribute, "NONE"))),
+            ),
+          ),
+        ),
+      ),
+    // These may be shortened to any length.
+    _hl_clear: (_) => /c(l(e(ar?)?)?)?/,
+    _hl_default: (_) => /d(e(f(a(u(lt?)?)?)?)?)?/,
+    _hl_link: (_) => /l(i(nk?)?)?/,
+    hl_group: (_) => /[a-zA-Z0-9_.@-]+/,
+    hl_attribute: ($) =>
+      seq(
+        field("key", alias(/[a-zA-Z]+/, $.hl_key)),
+        "=",
+        field("value", alias(/'[^'\n]*'|[^ \t\r\n|"']+/, $.hl_value)),
+      ),
+
+    // :h :set
+    set_statement: ($) => command($, $._name_set, repeat1($.set_item)),
+    set_item: ($) =>
+      seq(
+        field("option", $.option_name),
+        optional(
+          choice(
+            token.immediate(/[!?<]|&(vim|vi)?/),
+            seq(
+              field("operator", token.immediate(/[+^-]?=|:/)),
+              optional(field("value", $.set_value)),
+            ),
+          ),
+        ),
+      ),
+    option_name: (_) => /[a-zA-Z0-9_]+|<[^> \t\n]+>/,
+    // A backslash escapes blanks, bars and double quotes.
+    set_value: (_) => token.immediate(/([^ \t\r\n|"\\]|\\.?)+/),
 
     // :h user-commands
     // Whether `|` and `"` belong to the arguments depends on how the command

@@ -29,6 +29,10 @@
             "named": true
           },
           {
+            "type": "highlight_statement",
+            "named": true
+          },
+          {
             "type": "if_statement",
             "named": true
           },
@@ -38,6 +42,10 @@
           },
           {
             "type": "range_statement",
+            "named": true
+          },
+          {
+            "type": "set_statement",
             "named": true
           },
           {
@@ -653,6 +661,10 @@
             "named": true
           },
           {
+            "type": "highlight_statement",
+            "named": true
+          },
+          {
             "type": "if_statement",
             "named": true
           },
@@ -662,6 +674,10 @@
           },
           {
             "type": "range_statement",
+            "named": true
+          },
+          {
+            "type": "set_statement",
             "named": true
           },
           {
@@ -806,6 +822,10 @@
           "named": true
         },
         {
+          "type": "highlight_statement",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -875,6 +895,10 @@
         },
         {
           "type": "scoped_identifier",
+          "named": true
+        },
+        {
+          "type": "set_statement",
           "named": true
         },
         {
@@ -1435,6 +1459,10 @@
             "named": true
           },
           {
+            "type": "highlight_statement",
+            "named": true
+          },
+          {
             "type": "if_statement",
             "named": true
           },
@@ -1444,6 +1472,10 @@
           },
           {
             "type": "range_statement",
+            "named": true
+          },
+          {
+            "type": "set_statement",
             "named": true
           },
           {
@@ -1505,6 +1537,10 @@
             "named": true
           },
           {
+            "type": "highlight_statement",
+            "named": true
+          },
+          {
             "type": "if_statement",
             "named": true
           },
@@ -1514,6 +1550,10 @@
           },
           {
             "type": "range_statement",
+            "named": true
+          },
+          {
+            "type": "set_statement",
             "named": true
           },
           {
@@ -1735,6 +1775,10 @@
             "named": true
           },
           {
+            "type": "highlight_statement",
+            "named": true
+          },
+          {
             "type": "if_statement",
             "named": true
           },
@@ -1744,6 +1788,10 @@
           },
           {
             "type": "range_statement",
+            "named": true
+          },
+          {
+            "type": "set_statement",
             "named": true
           },
           {
@@ -1805,6 +1853,10 @@
             "named": true
           },
           {
+            "type": "highlight_statement",
+            "named": true
+          },
+          {
             "type": "if_statement",
             "named": true
           },
@@ -1814,6 +1866,10 @@
           },
           {
             "type": "range_statement",
+            "named": true
+          },
+          {
+            "type": "set_statement",
             "named": true
           },
           {
@@ -2141,6 +2197,10 @@
             "named": true
           },
           {
+            "type": "highlight_statement",
+            "named": true
+          },
+          {
             "type": "if_statement",
             "named": true
           },
@@ -2150,6 +2210,10 @@
           },
           {
             "type": "range_statement",
+            "named": true
+          },
+          {
+            "type": "set_statement",
             "named": true
           },
           {
@@ -2240,6 +2304,80 @@
     }
   },
   {
+    "type": "highlight_statement",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "command_name",
+            "named": true
+          }
+        ]
+      },
+      "range": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "range",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "bang",
+          "named": true
+        },
+        {
+          "type": "command_modifier",
+          "named": true
+        },
+        {
+          "type": "hl_attribute",
+          "named": true
+        },
+        {
+          "type": "hl_group",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "hl_attribute",
+    "named": true,
+    "fields": {
+      "key": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "hl_key",
+            "named": true
+          }
+        ]
+      },
+      "value": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "hl_value",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "identifier",
     "named": true,
     "fields": {},
@@ -2279,6 +2417,10 @@
             "named": true
           },
           {
+            "type": "highlight_statement",
+            "named": true
+          },
+          {
             "type": "if_statement",
             "named": true
           },
@@ -2288,6 +2430,10 @@
           },
           {
             "type": "range_statement",
+            "named": true
+          },
+          {
+            "type": "set_statement",
             "named": true
           },
           {
@@ -3961,6 +4107,10 @@
           "named": true
         },
         {
+          "type": "highlight_statement",
+          "named": true
+        },
+        {
           "type": "if_statement",
           "named": true
         },
@@ -3970,6 +4120,10 @@
         },
         {
           "type": "range_statement",
+          "named": true
+        },
+        {
+          "type": "set_statement",
           "named": true
         },
         {
@@ -3994,6 +4148,76 @@
         },
         {
           "type": "while_loop",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "set_item",
+    "named": true,
+    "fields": {
+      "option": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "option_name",
+            "named": true
+          }
+        ]
+      },
+      "value": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "set_value",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "set_statement",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "command_name",
+            "named": true
+          }
+        ]
+      },
+      "range": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "range",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "bang",
+          "named": true
+        },
+        {
+          "type": "command_modifier",
+          "named": true
+        },
+        {
+          "type": "set_item",
           "named": true
         }
       ]
@@ -4653,6 +4877,10 @@
             "named": true
           },
           {
+            "type": "highlight_statement",
+            "named": true
+          },
+          {
             "type": "if_statement",
             "named": true
           },
@@ -4662,6 +4890,10 @@
           },
           {
             "type": "range_statement",
+            "named": true
+          },
+          {
+            "type": "set_statement",
             "named": true
           },
           {
@@ -4971,6 +5203,10 @@
             "named": true
           },
           {
+            "type": "highlight_statement",
+            "named": true
+          },
+          {
             "type": "if_statement",
             "named": true
           },
@@ -4980,6 +5216,10 @@
           },
           {
             "type": "range_statement",
+            "named": true
+          },
+          {
+            "type": "set_statement",
             "named": true
           },
           {
@@ -5341,6 +5581,10 @@
     "named": false
   },
   {
+    "type": "NONE",
+    "named": false
+  },
+  {
     "type": "[",
     "named": false
   },
@@ -5377,6 +5621,10 @@
     "named": false
   },
   {
+    "type": "clear",
+    "named": false
+  },
+  {
     "type": "closure",
     "named": false
   },
@@ -5387,6 +5635,10 @@
   {
     "type": "comment",
     "named": true
+  },
+  {
+    "type": "default",
+    "named": false
   },
   {
     "type": "dict",
@@ -5445,6 +5697,18 @@
     "named": false
   },
   {
+    "type": "hl_group",
+    "named": true
+  },
+  {
+    "type": "hl_key",
+    "named": true
+  },
+  {
+    "type": "hl_value",
+    "named": true
+  },
+  {
     "type": "if",
     "named": false
   },
@@ -5490,6 +5754,10 @@
     "extra": true
   },
   {
+    "type": "link",
+    "named": false
+  },
+  {
     "type": "literal_key",
     "named": true
   },
@@ -5502,6 +5770,10 @@
     "named": true
   },
   {
+    "type": "option_name",
+    "named": true
+  },
+  {
     "type": "parameter",
     "named": true
   },
@@ -5511,6 +5783,10 @@
   },
   {
     "type": "register",
+    "named": true
+  },
+  {
+    "type": "set_value",
     "named": true
   },
   {

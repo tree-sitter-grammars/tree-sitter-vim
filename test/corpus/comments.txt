@@ -24,9 +24,11 @@ set tw=78 " comment "with" quotes
   (command
     (command_name))
   (comment)
-  (command
+  (set_statement
     (command_name)
-    (arguments))
+    (set_item
+      (option_name)
+      (set_value)))
   (comment))
 
 ================================================================================
@@ -142,9 +144,11 @@ set commentstring=\"%s
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
+  (set_statement
     (command_name)
-    (arguments)))
+    (set_item
+      (option_name)
+      (set_value))))
 
 ================================================================================
 Comment after a bar

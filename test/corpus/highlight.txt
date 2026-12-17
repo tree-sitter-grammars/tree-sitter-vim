@@ -1,0 +1,134 @@
+================================================================================
+Listing highlight groups
+================================================================================
+
+hi
+highlight Foo
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (highlight_statement
+    (command_name))
+  (highlight_statement
+    (command_name)
+    (hl_group)))
+
+================================================================================
+Clearing highlight groups
+================================================================================
+
+hi clear
+hi clear Foo
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (highlight_statement
+    (command_name))
+  (highlight_statement
+    (command_name)
+    (hl_group)))
+
+================================================================================
+Linking highlight groups
+================================================================================
+
+hi link Foo Bar
+hi! def link Foo Bar
+hi default link Foo NONE
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (highlight_statement
+    (command_name)
+    (hl_group)
+    (hl_group))
+  (highlight_statement
+    (command_name)
+    (bang)
+    (hl_group)
+    (hl_group))
+  (highlight_statement
+    (command_name)
+    (hl_group)
+    (hl_group)))
+
+================================================================================
+Highlight attributes
+================================================================================
+
+hi Foo guifg=#ff0000 gui=bold,italic ctermfg=NONE
+hi def Foo term=bold font='Mono 10'
+hi Foo NONE
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (highlight_statement
+    (command_name)
+    (hl_group)
+    (hl_attribute
+      (hl_key)
+      (hl_value))
+    (hl_attribute
+      (hl_key)
+      (hl_value))
+    (hl_attribute
+      (hl_key)
+      (hl_value)))
+  (highlight_statement
+    (command_name)
+    (hl_group)
+    (hl_attribute
+      (hl_key)
+      (hl_value))
+    (hl_attribute
+      (hl_key)
+      (hl_value)))
+  (highlight_statement
+    (command_name)
+    (hl_group)))
+
+================================================================================
+Highlight ends at a bar or comment
+================================================================================
+
+hi Foo gui=bold | hi link A B " comment
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (highlight_statement
+    (command_name)
+    (hl_group)
+    (hl_attribute
+      (hl_key)
+      (hl_value)))
+  (highlight_statement
+    (command_name)
+    (hl_group)
+    (hl_group))
+  (comment))
+
+================================================================================
+Highlight on continuation lines
+================================================================================
+
+hi Foo
+      \ guifg=red
+      \ guibg=blue
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (highlight_statement
+    (command_name)
+    (hl_group)
+    (hl_attribute
+      (hl_key)
+      (hl_value))
+    (hl_attribute
+      (hl_key)
+      (hl_value))))
