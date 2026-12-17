@@ -17,7 +17,7 @@ setlocal nowrap ts=8 path+=a
 "        ^^^^^^ @variable.builtin
 "               ^^ @variable.builtin
 "                 ^ @operator
-"                  ^ @string
+"                  ^ @number
 "                        ^^ @operator
 
 syn keyword cType int contained nextgroup=cFoo,@cBar
@@ -45,7 +45,7 @@ syn sync minlines=50
 
 nnoremap <silent> <Leader>x :call Foo()<CR>
 " <- @keyword
-"        ^^^^^^^^ @attribute
+"        ^^^^^^^^ @constant.builtin
 "                 ^^^^^^^^ @character.special
 "                                      ^^^^ @character.special
 
@@ -60,11 +60,11 @@ autocmd! MyGroup BufRead,BufNewFile *.txt ++once echo 1
 "                ^^^^^^^ @constant
 "                        ^^^^^^^^^^ @constant
 "                                   ^^^^^ @string.special
-"                                         ^^^^^^ @attribute
+"                                         ^^^^^^ @keyword.modifier
 "                                                ^^^^ @keyword
 
 command! -nargs=1 Foo echo <args>
 " <- @keyword
-"        ^^^^^^ @attribute
+"        ^^^^^^ @property
 "               ^ @constant
 "                 ^^^ @function.macro
