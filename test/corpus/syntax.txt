@@ -1,0 +1,323 @@
+================================================================================
+Syntax keywords
+================================================================================
+
+syn keyword cType int long char= <= \|
+syntax keyword cTodo contained TODO FIXME containsKey
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword))
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (syntax_argument)
+    (keyword)
+    (keyword)
+    (keyword)))
+
+================================================================================
+Arguments between keywords
+================================================================================
+
+syn keyword cFoo a nextgroup=cBar,@cBaz skipwhite b " comment
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (keyword)
+    (syntax_argument
+      (hl_group)
+      (hl_group))
+    (syntax_argument)
+    (keyword))
+  (comment))
+
+================================================================================
+Syntax match
+================================================================================
+
+syn match cFoo "\<a | b\>"
+syn match cFoo display /a\/b/ contained
+syn match cFoo +a+ms=s+1,me=e-1 contains=@Spell,cBar.*
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (pattern))
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (syntax_argument)
+    (pattern)
+    (syntax_argument))
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (pattern)
+    (pattern_offset)
+    (syntax_argument
+      (hl_group)
+      (hl_group))))
+
+================================================================================
+Pattern with a collection
+================================================================================
+
+syn match cFoo "[^[:space:]"]" oneline
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (pattern)
+    (syntax_argument)))
+
+================================================================================
+Syntax region
+================================================================================
+
+syn region cString start=+L\="+ skip=+\\\\\|\\"+ end=+"+ contains=cSpecial,@Spell extend
+syn region cBlock matchgroup=Delimiter start="{" end="}"me=e-1 fold transparent
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (syntax_region_pattern
+      (pattern))
+    (syntax_region_pattern
+      (pattern))
+    (syntax_region_pattern
+      (pattern))
+    (syntax_argument
+      (hl_group)
+      (hl_group))
+    (syntax_argument))
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (syntax_argument
+      (hl_group))
+    (syntax_region_pattern
+      (pattern))
+    (syntax_region_pattern
+      (pattern)
+      (pattern_offset))
+    (syntax_argument)
+    (syntax_argument)))
+
+================================================================================
+Syntax cluster
+================================================================================
+
+syn cluster cGroup contains=cA,cB add=cC remove=cD
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (syntax_argument
+      (hl_group)
+      (hl_group))
+    (syntax_argument
+      (hl_group))
+    (syntax_argument
+      (hl_group))))
+
+================================================================================
+Argument names are not case sensitive
+================================================================================
+
+syn match cFoo "a" Contained nextGroup=cBar SKIPWHITE
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (pattern)
+    (syntax_argument)
+    (syntax_argument
+      (hl_group))
+    (syntax_argument)))
+
+================================================================================
+Blanks in group lists
+================================================================================
+
+syn match cFoo contains = cA, cB ,cC "a"
+syn match cFoo contains=cA,
+      \ cB
+      \ "a"
+syn cluster cFoo contains=cA,
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (syntax_argument
+      (hl_group)
+      (hl_group)
+      (hl_group))
+    (pattern))
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (syntax_argument
+      (hl_group)
+      (hl_group))
+    (pattern))
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (syntax_argument
+      (hl_group))))
+
+================================================================================
+Conceal character
+================================================================================
+
+syn match cFoo "a" conceal cchar=|
+syn match cFoo "a" conceal cchar=  contained
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (pattern)
+    (syntax_argument)
+    (syntax_argument
+      (value)))
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (pattern)
+    (syntax_argument)
+    (syntax_argument
+      (value))
+    (syntax_argument)))
+
+================================================================================
+Syntax sync
+================================================================================
+
+syn sync fromstart
+syn sync minlines=50 maxlines=500
+syn sync ccomment cComment minlines=10
+syn sync match cSync grouphere NONE "^\s*$"
+syn sync linecont "\\$"
+syn sync clear cSync
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (syntax_statement
+    (command_name))
+  (syntax_statement
+    (command_name)
+    (integer_literal)
+    (integer_literal))
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (integer_literal))
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (hl_group)
+    (pattern))
+  (syntax_statement
+    (command_name)
+    (pattern))
+  (syntax_statement
+    (command_name)
+    (hl_group)))
+
+================================================================================
+Other syntax commands
+================================================================================
+
+syntax on
+syn
+syn case ignore
+syn spell toplevel
+syn iskeyword @,48-57,_
+syn clear cFoo cBar
+syn list cFoo
+syn include @Lua syntax/lua.vim
+syn include <sfile>:p:h/c.vim
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (syntax_statement
+    (command_name))
+  (syntax_statement
+    (command_name))
+  (syntax_statement
+    (command_name)
+    (value))
+  (syntax_statement
+    (command_name)
+    (value))
+  (syntax_statement
+    (command_name)
+    (value))
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (hl_group))
+  (syntax_statement
+    (command_name)
+    (hl_group))
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (filename))
+  (syntax_statement
+    (command_name)
+    (filename)))
+
+================================================================================
+Syntax ends at a bar
+================================================================================
+
+syn clear | syn match cFoo "a" | syn on
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (syntax_statement
+    (command_name))
+  (syntax_statement
+    (command_name)
+    (hl_group)
+    (pattern))
+  (syntax_statement
+    (command_name)))

@@ -34,9 +34,8 @@ sy on
     (function_declaration
       (identifier)
       (parameters)))
-  (command
-    (command_name)
-    (arguments)))
+  (syntax_statement
+    (command_name)))
 
 ================================================================================
 Bang

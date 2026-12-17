@@ -49,6 +49,10 @@
             "named": true
           },
           {
+            "type": "syntax_statement",
+            "named": true
+          },
+          {
             "type": "try_statement",
             "named": true
           },
@@ -681,6 +685,10 @@
             "named": true
           },
           {
+            "type": "syntax_statement",
+            "named": true
+          },
+          {
             "type": "try_statement",
             "named": true
           },
@@ -907,6 +915,10 @@
         },
         {
           "type": "string_literal",
+          "named": true
+        },
+        {
+          "type": "syntax_statement",
           "named": true
         },
         {
@@ -1479,6 +1491,10 @@
             "named": true
           },
           {
+            "type": "syntax_statement",
+            "named": true
+          },
+          {
             "type": "try_statement",
             "named": true
           },
@@ -1554,6 +1570,10 @@
           },
           {
             "type": "set_statement",
+            "named": true
+          },
+          {
+            "type": "syntax_statement",
             "named": true
           },
           {
@@ -1795,6 +1815,10 @@
             "named": true
           },
           {
+            "type": "syntax_statement",
+            "named": true
+          },
+          {
             "type": "try_statement",
             "named": true
           },
@@ -1870,6 +1894,10 @@
           },
           {
             "type": "set_statement",
+            "named": true
+          },
+          {
+            "type": "syntax_statement",
             "named": true
           },
           {
@@ -2217,6 +2245,10 @@
             "named": true
           },
           {
+            "type": "syntax_statement",
+            "named": true
+          },
+          {
             "type": "try_statement",
             "named": true
           },
@@ -2434,6 +2466,10 @@
           },
           {
             "type": "set_statement",
+            "named": true
+          },
+          {
+            "type": "syntax_statement",
             "named": true
           },
           {
@@ -4131,6 +4167,10 @@
           "named": true
         },
         {
+          "type": "syntax_statement",
+          "named": true
+        },
+        {
           "type": "try_statement",
           "named": true
         },
@@ -4157,6 +4197,32 @@
     "type": "set_item",
     "named": true,
     "fields": {
+      "operator": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "+=",
+            "named": false
+          },
+          {
+            "type": "-=",
+            "named": false
+          },
+          {
+            "type": ":",
+            "named": false
+          },
+          {
+            "type": "=",
+            "named": false
+          },
+          {
+            "type": "^=",
+            "named": false
+          }
+        ]
+      },
       "option": {
         "multiple": false,
         "required": true,
@@ -4541,6 +4607,254 @@
     "fields": {}
   },
   {
+    "type": "syntax_argument",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "add",
+            "named": false
+          },
+          {
+            "type": "cchar",
+            "named": false
+          },
+          {
+            "type": "conceal",
+            "named": false
+          },
+          {
+            "type": "concealends",
+            "named": false
+          },
+          {
+            "type": "contained",
+            "named": false
+          },
+          {
+            "type": "containedin",
+            "named": false
+          },
+          {
+            "type": "contains",
+            "named": false
+          },
+          {
+            "type": "display",
+            "named": false
+          },
+          {
+            "type": "excludenl",
+            "named": false
+          },
+          {
+            "type": "extend",
+            "named": false
+          },
+          {
+            "type": "fold",
+            "named": false
+          },
+          {
+            "type": "keepend",
+            "named": false
+          },
+          {
+            "type": "matchgroup",
+            "named": false
+          },
+          {
+            "type": "nextgroup",
+            "named": false
+          },
+          {
+            "type": "oneline",
+            "named": false
+          },
+          {
+            "type": "remove",
+            "named": false
+          },
+          {
+            "type": "skipempty",
+            "named": false
+          },
+          {
+            "type": "skipnl",
+            "named": false
+          },
+          {
+            "type": "skipwhite",
+            "named": false
+          },
+          {
+            "type": "transparent",
+            "named": false
+          }
+        ]
+      },
+      "value": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "value",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "hl_group",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "syntax_region_pattern",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "end",
+            "named": false
+          },
+          {
+            "type": "skip",
+            "named": false
+          },
+          {
+            "type": "start",
+            "named": false
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "pattern",
+          "named": true
+        },
+        {
+          "type": "pattern_offset",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "syntax_statement",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": true,
+        "required": true,
+        "types": [
+          {
+            "type": "command_name",
+            "named": true
+          },
+          {
+            "type": "linebreaks",
+            "named": false
+          },
+          {
+            "type": "lines",
+            "named": false
+          },
+          {
+            "type": "maxlines",
+            "named": false
+          },
+          {
+            "type": "minlines",
+            "named": false
+          }
+        ]
+      },
+      "range": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "range",
+            "named": true
+          }
+        ]
+      },
+      "value": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "integer_literal",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "bang",
+          "named": true
+        },
+        {
+          "type": "command_modifier",
+          "named": true
+        },
+        {
+          "type": "filename",
+          "named": true
+        },
+        {
+          "type": "hl_group",
+          "named": true
+        },
+        {
+          "type": "keyword",
+          "named": true
+        },
+        {
+          "type": "pattern",
+          "named": true
+        },
+        {
+          "type": "pattern_offset",
+          "named": true
+        },
+        {
+          "type": "syntax_argument",
+          "named": true
+        },
+        {
+          "type": "syntax_region_pattern",
+          "named": true
+        },
+        {
+          "type": "value",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "ternary_expression",
     "named": true,
     "fields": {
@@ -4897,6 +5211,10 @@
             "named": true
           },
           {
+            "type": "syntax_statement",
+            "named": true
+          },
+          {
             "type": "try_statement",
             "named": true
           },
@@ -5223,6 +5541,10 @@
             "named": true
           },
           {
+            "type": "syntax_statement",
+            "named": true
+          },
+          {
             "type": "try_statement",
             "named": true
           },
@@ -5413,7 +5735,19 @@
     "named": false
   },
   {
+    "type": "&",
+    "named": false
+  },
+  {
     "type": "&&",
+    "named": false
+  },
+  {
+    "type": "&vi",
+    "named": false
+  },
+  {
+    "type": "&vim",
     "named": false
   },
   {
@@ -5593,7 +5927,15 @@
     "named": false
   },
   {
+    "type": "^=",
+    "named": false
+  },
+  {
     "type": "abort",
+    "named": false
+  },
+  {
+    "type": "add",
     "named": false
   },
   {
@@ -5617,7 +5959,19 @@
     "named": true
   },
   {
+    "type": "case",
+    "named": false
+  },
+  {
     "type": "catch",
+    "named": false
+  },
+  {
+    "type": "cchar",
+    "named": false
+  },
+  {
+    "type": "ccomment",
     "named": false
   },
   {
@@ -5629,12 +5983,36 @@
     "named": false
   },
   {
+    "type": "cluster",
+    "named": false
+  },
+  {
     "type": "command_name",
     "named": true
   },
   {
     "type": "comment",
     "named": true
+  },
+  {
+    "type": "conceal",
+    "named": false
+  },
+  {
+    "type": "concealends",
+    "named": false
+  },
+  {
+    "type": "contained",
+    "named": false
+  },
+  {
+    "type": "containedin",
+    "named": false
+  },
+  {
+    "type": "contains",
+    "named": false
   },
   {
     "type": "default",
@@ -5645,11 +6023,23 @@
     "named": false
   },
   {
+    "type": "display",
+    "named": false
+  },
+  {
     "type": "else",
     "named": false
   },
   {
     "type": "elseif",
+    "named": false
+  },
+  {
+    "type": "enable",
+    "named": false
+  },
+  {
+    "type": "end",
     "named": false
   },
   {
@@ -5681,6 +6071,18 @@
     "named": true
   },
   {
+    "type": "excludenl",
+    "named": false
+  },
+  {
+    "type": "extend",
+    "named": false
+  },
+  {
+    "type": "filename",
+    "named": true
+  },
+  {
     "type": "finally",
     "named": false
   },
@@ -5689,11 +6091,31 @@
     "named": true
   },
   {
+    "type": "fold",
+    "named": false
+  },
+  {
+    "type": "foldlevel",
+    "named": false
+  },
+  {
     "type": "for",
     "named": false
   },
   {
+    "type": "fromstart",
+    "named": false
+  },
+  {
     "type": "function",
+    "named": false
+  },
+  {
+    "type": "grouphere",
+    "named": false
+  },
+  {
+    "type": "groupthere",
     "named": false
   },
   {
@@ -5717,6 +6139,10 @@
     "named": false
   },
   {
+    "type": "include",
+    "named": false
+  },
+  {
     "type": "integer_literal",
     "named": true
   },
@@ -5733,6 +6159,10 @@
     "named": false
   },
   {
+    "type": "iskeyword",
+    "named": false
+  },
+  {
     "type": "isnot",
     "named": false
   },
@@ -5745,7 +6175,19 @@
     "named": false
   },
   {
+    "type": "keepend",
+    "named": false
+  },
+  {
     "type": "keymap_body",
+    "named": true
+  },
+  {
+    "type": "keyword",
+    "named": false
+  },
+  {
+    "type": "keyword",
     "named": true
   },
   {
@@ -5754,7 +6196,23 @@
     "extra": true
   },
   {
+    "type": "linebreaks",
+    "named": false
+  },
+  {
+    "type": "linecont",
+    "named": false
+  },
+  {
+    "type": "lines",
+    "named": false
+  },
+  {
     "type": "link",
+    "named": false
+  },
+  {
+    "type": "list",
     "named": false
   },
   {
@@ -5762,8 +6220,44 @@
     "named": true
   },
   {
+    "type": "manual",
+    "named": false
+  },
+  {
     "type": "marker_definition",
     "named": true
+  },
+  {
+    "type": "match",
+    "named": false
+  },
+  {
+    "type": "matchgroup",
+    "named": false
+  },
+  {
+    "type": "maxlines",
+    "named": false
+  },
+  {
+    "type": "minlines",
+    "named": false
+  },
+  {
+    "type": "nextgroup",
+    "named": false
+  },
+  {
+    "type": "off",
+    "named": false
+  },
+  {
+    "type": "on",
+    "named": false
+  },
+  {
+    "type": "oneline",
+    "named": false
   },
   {
     "type": "option",
@@ -5778,12 +6272,28 @@
     "named": true
   },
   {
+    "type": "pattern_offset",
+    "named": true
+  },
+  {
     "type": "range",
+    "named": false
+  },
+  {
+    "type": "region",
     "named": false
   },
   {
     "type": "register",
     "named": true
+  },
+  {
+    "type": "remove",
+    "named": false
+  },
+  {
+    "type": "reset",
+    "named": false
   },
   {
     "type": "set_value",
@@ -5794,12 +6304,48 @@
     "named": true
   },
   {
+    "type": "skip",
+    "named": false
+  },
+  {
+    "type": "skipempty",
+    "named": false
+  },
+  {
+    "type": "skipnl",
+    "named": false
+  },
+  {
+    "type": "skipwhite",
+    "named": false
+  },
+  {
+    "type": "spell",
+    "named": false
+  },
+  {
     "type": "spread",
     "named": true
   },
   {
+    "type": "start",
+    "named": false
+  },
+  {
+    "type": "sync",
+    "named": false
+  },
+  {
+    "type": "transparent",
+    "named": false
+  },
+  {
     "type": "try",
     "named": false
+  },
+  {
+    "type": "value",
+    "named": true
   },
   {
     "type": "vim9_definition",
