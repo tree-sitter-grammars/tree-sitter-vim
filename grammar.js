@@ -88,7 +88,7 @@ export default grammar({
     $._heredoc_end,
     $.keymap_body,
     // Expressions
-    $._string,
+    $.string_literal,
     $._string_open,
     $._string_middle,
     $._string_close,
@@ -110,9 +110,28 @@ export default grammar({
 
   extras: ($) => [/[ \t\r]/, $._line_continuation, $.line_continuation_comment],
 
+  // Rules that only group others. Inlining them saves the parser a reduction
+  // each time, which is most of the work for the statements of a block and
+  // for the operands of an expression.
+  inline: ($) => [
+    $._expression,
+    $._dict_like,
+    $._identifier,
+    $._end,
+    $._block_item,
+    $._expressions,
+    $._syntax_pattern,
+    $._syntax_groups,
+    $._syntax_sync,
+  ],
+
   rules: {
     script_file: ($) =>
-      repeat(choice(seq($._statement, $._end), $._end, seq($.shebang, $._end))),
+      seq(
+        repeat(choice(seq($._statement, $._end), $._end, seq($.shebang, $._end))),
+        // The last line needs no line break.
+        optional(choice(seq($._statement, optional($.comment)), $.comment, $.shebang)),
+      ),
 
     _newline: (_) => /\n/,
 
@@ -123,9 +142,9 @@ export default grammar({
     _line_continuation: (_) => /\n[ \t]*\\/,
     line_continuation_comment: (_) => /\n[ \t]*"\\ [^\n]*/,
 
-    // What ends a statement: the end of the line, or a bar. The scanner ends
-    // the last line of a file that has no line break, and a block that it
-    // ended implicitly.
+    // What ends a statement: the end of the line, or a bar. In a block, the
+    // scanner ends the last line of a file that has no line break, and it ends
+    // a block that it ended implicitly.
     _end: ($) => choice(seq(optional($.comment), choice($._newline, $._line_end)), "|"),
 
     // The statements of a block or of a clause. They start on a new line or
@@ -216,7 +235,7 @@ export default grammar({
     catch_clause: ($) =>
       seq(
         alias($._name_catch, "catch"),
-        optional(seq($._pattern_open, optional($.pattern), optional($._pattern_close))),
+        optional(seq($._pattern_open, optional(pattern($)), optional($._pattern_close))),
         $._body,
       ),
     finally_clause: ($) => seq(alias($._name_finally, "finally"), $._body),
@@ -253,7 +272,7 @@ export default grammar({
     // :h :command-modifiers
     command_modifier: ($) =>
       choice(
-        seq(optional(field("range", $.range)), field("name", alias($._name_modifier, $.command_name)), optional($.bang)),
+        seq(optional(field("range", range($))), field("name", alias($._name_modifier, $.command_name)), optional($.bang)),
         seq(
           field("name", alias($._name_filter, $.command_name)),
           optional($.bang),
@@ -298,7 +317,7 @@ export default grammar({
           $._name_global,
           seq(
             $._pattern_open,
-            optional($.pattern),
+            optional(pattern($)),
             optional(seq($._pattern_close, optional($._commands))),
           ),
         ),
@@ -467,7 +486,7 @@ export default grammar({
     _syntax_pattern: ($) =>
       seq(
         $._pattern_open,
-        optional($.pattern),
+        optional(pattern($)),
         optional(seq($._pattern_close, optional($.pattern_offset))),
       ),
     pattern_offset: (_) => token.immediate(/[a-z]+=[^ \t\r\n|]*/),
@@ -554,13 +573,18 @@ export default grammar({
         ),
       ),
     // Ends at a bar.
-    _map_rhs: ($) => repeat1(choice($.keycode, $._map_text, "<")),
+    _map_rhs: ($) => repeat1(choice($.keycode, $._map_rhs_text, "<")),
     // :h key-notation
     keycode: (_) => /<[^<>| \t\r\n]+>/,
     _immediate_keycode: (_) => token.immediate(/<[^<>| \t\r\n]+>/),
     // A backslash or CTRL-V escapes the next character.
     _map_text: (_) => /([^<| \t\r\n\\\x16]|\\.?|\x16.?)+/,
-    _immediate_map_text: (_) => token.immediate(/([^<| \t\r\n\\\x16]|\\.?|\x16.?)+/),
+    _immediate_map_text: (_) =>
+      token.immediate(prec(1, /([^<| \t\r\n\\\x16]|\\.?|\x16.?)+/)),
+    // The same, running across blanks: fewer tokens for the right-hand side.
+    // Directly after the left-hand side, the token above takes precedence.
+    _map_rhs_text: (_) =>
+      /([^<| \t\r\n\\\x16]|\\.?|\x16.?)+([ \t]+([^<| \t\r\n\\\x16]|\\.?|\x16.?)+)*/,
 
     // :h :menu
     menu_statement: ($) =>
@@ -618,7 +642,12 @@ export default grammar({
           optional(
             seq(
               field("defined", alias(/[A-Z][a-zA-Z0-9]*/, $.command_name)),
-              optional(field("replacement", alias(repeat1($._arg_line), $.arguments))),
+              optional(
+                field(
+                  "replacement",
+                  oneOrSeveral($, $._arg_line, $.arguments),
+                ),
+              ),
             ),
           ),
         ),
@@ -635,6 +664,21 @@ export default grammar({
         ),
       ),
 
+    // Arguments, patterns and ranges in more than one token, see `args()`.
+    ...Object.fromEntries(
+      [
+        "_arg_bar_comment",
+        "_arg_bar",
+        "_arg_line",
+        "_arg_substitute",
+        "_arg_user",
+        "_pattern",
+        "_range",
+      ].map(
+        (name) => ["_several" + name, ($) => seq($[name], repeat1($[name]))],
+      ),
+    ),
+
     // :h user-commands
     // Whether `|` and `"` belong to the arguments depends on how the command
     // was defined. They are taken to end the command, as for most commands,
@@ -645,13 +689,11 @@ export default grammar({
     unknown_command: ($) => command($, $._name_unknown, args($, $._arg_line)),
 
     // A range without a command jumps to the line.
-    range_statement: ($) => seq(optional($._modifiers), field("range", $.range)),
+    range_statement: ($) => seq(optional($._modifiers), field("range", range($))),
 
     // :h :range
     // More than one token only if split by a line continuation.
-    range: ($) => repeat1($._range),
 
-    pattern: ($) => repeat1($._pattern),
 
     function_declaration: ($) =>
       seq(field("name", $._function_name), optional(field("parameters", $.parameters))),
@@ -680,27 +722,32 @@ export default grammar({
         "(",
         optional(
           seq(
-            commaSep1(choice(alias($._name, $.identifier), $.default_parameter, $.spread)),
+            commaSep1(choice($.identifier, $.default_parameter, $.spread)),
             optional(","),
           ),
         ),
         ")",
       ),
     default_parameter: ($) =>
-      seq(field("name", alias($._name, $.identifier)), "=", field("value", $._expression)),
+      seq(field("name", $.identifier), "=", field("value", $._expression)),
     spread: (_) => "...",
 
     // :h expression-syntax
 
     _expressions: ($) => prec(PREC.LIST, repeat1(prec(PREC.LIST, $._expression))),
 
-    _expression: ($) =>
+    // An expression is one of a few kinds, which is all that the rules below
+    // tell apart. This rule is inlined: reducing every operand to it would cost
+    // a third of the time it takes to parse an expression.
+    _expression: ($) => choice($._dict_like, $._value),
+
+    _value: ($) =>
       choice(
-        $._dict_like,
         $.integer_literal,
         $.float_literal,
         $.blob_literal,
         $.string_literal,
+        alias($._continued_string, $.string_literal),
         $.interpolated_string,
         $.list,
         $.dictionary,
@@ -715,9 +762,13 @@ export default grammar({
       ),
 
     // Expressions that can be a Dictionary, and so can be followed by `.name`.
-    _dict_like: ($) =>
+    // Also inlined, so that a plain identifier is used as it is.
+    _dict_like: ($) => choice($.identifier, $._compound),
+
+    _compound: ($) =>
       choice(
-        $._identifier,
+        alias($._curly_identifier, $.identifier),
+        $.scoped_identifier,
         $.scope_dict,
         $.field_expression,
         $.index_expression,
@@ -848,9 +899,10 @@ export default grammar({
     blob_literal: (_) => /0[zZ][0-9a-fA-F.]*/,
 
     // :h expr-string
-    // A string is more than one token only if split by a line continuation.
-    string_literal: ($) =>
-      choice($._string, seq($._string_open, repeat($._string_middle), $._string_close)),
+    // A string is a single token from the scanner, unless it is split by a
+    // line continuation.
+    _continued_string: ($) =>
+      seq($._string_open, repeat($._string_middle), $._string_close),
 
     // :h interpolated-string
     interpolated_string: ($) =>
@@ -892,31 +944,52 @@ export default grammar({
     lambda_expression: ($) =>
       seq(
         $._lambda_open,
-        optional(commaSep1(choice(alias($._name, $.identifier), $.spread))),
+        optional(commaSep1(choice($.identifier, $.spread))),
         "->",
         $._expression,
         "}",
       ),
 
     // :h internal-variables, :h curly-braces-names
-    _identifier: ($) => choice($.identifier, $.scoped_identifier),
-    identifier: ($) =>
+    // A plain name is a single token, so that the most common operand needs
+    // no reduction at all.
+    identifier: (_) => /[a-zA-Z_][a-zA-Z0-9_#]*/,
+    _identifier: ($) =>
+      choice($.identifier, alias($._curly_identifier, $.identifier), $.scoped_identifier),
+    // A name with `{expr}` parts
+    _curly_identifier: ($) =>
       seq(
-        choice($._name, $.curly_braces_name),
+        choice(
+          seq(
+            alias($.identifier, "name"),
+            alias($._immediate_curly_braces_name, $.curly_braces_name),
+          ),
+          $.curly_braces_name,
+        ),
         repeat(choice($._immediate_name, alias($._immediate_curly_braces_name, $.curly_braces_name))),
       ),
     scoped_identifier: ($) =>
-      seq($.scope, alias($._immediate_identifier, $.identifier)),
-    _immediate_identifier: ($) =>
-      repeat1(choice($._immediate_name, alias($._immediate_curly_braces_name, $.curly_braces_name))),
+      seq(
+        $.scope,
+        choice(
+          alias($._immediate_name, $.identifier),
+          alias($._immediate_curly_identifier, $.identifier),
+        ),
+      ),
+    // A name with `{expr}` parts after a scope
+    _immediate_curly_identifier: ($) =>
+      seq(
+        optional($._immediate_name),
+        alias($._immediate_curly_braces_name, $.curly_braces_name),
+        repeat(choice($._immediate_name, alias($._immediate_curly_braces_name, $.curly_braces_name))),
+      ),
     curly_braces_name: ($) => seq("{", $._expression, "}"),
     _immediate_curly_braces_name: ($) => seq(token.immediate("{"), $._expression, "}"),
-    _name: (_) => /[a-zA-Z_][a-zA-Z0-9_#]*/,
     _immediate_name: (_) => token.immediate(/[a-zA-Z0-9_#]+/),
 
     // A scope without a name is the Dictionary of its variables.
     scope_dict: ($) => $.scope,
-    scope: (_) => choice(/[bwtglsav]:/, /<[sS][iI][dD]>/),
+    scope: (_) => token(choice(/[bwtglsav]:/, /<[sS][iI][dD]>/)),
 
     // :h expr-option, :h expr-env, :h expr-register
     option: (_) => /&([lg]:)?[a-zA-Z_][a-zA-Z0-9_]*/,
@@ -973,7 +1046,7 @@ function commaSep1(rule) {
 function keyword($, name_token, name) {
   return seq(
     optional($._modifiers),
-    optional(field("range", $.range)),
+    optional(field("range", range($))),
     alias(name_token, name),
   );
 }
@@ -981,13 +1054,28 @@ function keyword($, name_token, name) {
 function command($, name_token, arguments_rule) {
   return seq(
     optional($._modifiers),
-    optional(field("range", $.range)),
+    optional(field("range", range($))),
     field("name", alias(name_token, $.command_name)),
     optional($.bang),
     optional(arguments_rule),
   );
 }
 
+// A node that is one token from the scanner, unless a line continuation
+// splits it. The token itself is the node then, which saves a reduction.
+function oneOrSeveral($, token, node) {
+  return choice(alias(token, node), alias($["_several" + token.name], node));
+}
+
 function args($, token) {
-  return field("arguments", alias(repeat1(token), $.arguments));
+  return field("arguments", oneOrSeveral($, token, $.arguments));
+}
+
+// :h :range
+function range($) {
+  return oneOrSeveral($, $._range, $.range);
+}
+
+function pattern($) {
+  return oneOrSeveral($, $._pattern, $.pattern);
 }

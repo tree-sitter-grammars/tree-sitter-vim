@@ -37,6 +37,28 @@ anywhere else it is an ordinary command. A block that is never closed ends
 where an enclosing block is closed, or with the file. Unbalanced code therefore
 does not produce errors.
 
+## Performance
+
+In Neovim the parser mostly sees short pieces of code: the command line, and
+Vim script in Lua strings. What a parse costs there is the number of tokens and
+of reductions, so the grammar keeps both low:
+
+- Rules that only group other rules are listed in `inline`. In particular an
+  expression is never reduced to `_expression`.
+- A node that is usually one token is that token (`identifier`,
+  `string_literal`, `arguments`, `pattern`, `range`). Only the rare form with
+  several parts is a rule, aliased to the same name.
+- The end of the file ends the last line; there is no token for it outside a
+  block.
+
+To see what a change does, parse a line with `tree-sitter parse --debug` and
+count the `reduce` steps. A wrapper rule shows up as a reduction with
+`child_count:1`.
+
+The scanner state is stored with every external token, and tree-sitter
+allocates memory for it if it is longer than 24 bytes. `serialize` therefore
+packs it; keep it that way when adding to the state.
+
 ## Measuring
 
 `scripts/metrics.js` parses a directory of Vim scripts and reports errors,
