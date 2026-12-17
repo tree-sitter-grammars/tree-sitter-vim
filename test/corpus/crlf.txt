@@ -6,6 +6,7 @@ echo 1
 redraw " comment
 if x
   \ && y
+endif
 
 --------------------------------------------------------------------------------
 
@@ -16,8 +17,7 @@ if x
   (command
     (command_name))
   (comment)
-  (command
-    (command_name)
+  (if_statement
     (binary_operation
       (identifier)
       (identifier))))

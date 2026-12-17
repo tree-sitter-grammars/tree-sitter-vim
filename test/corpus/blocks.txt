@@ -1,0 +1,357 @@
+================================================================================
+If, elseif and else
+================================================================================
+
+if a
+  echo 1
+elseif b
+  echo 2
+else
+  echo 3
+endif
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (if_statement
+    (identifier)
+    (command
+      (command_name)
+      (integer_literal))
+    (elseif_clause
+      (identifier)
+      (command
+        (command_name)
+        (integer_literal)))
+    (else_clause
+      (command
+        (command_name)
+        (integer_literal)))))
+
+================================================================================
+Abbreviated block commands
+================================================================================
+
+if a
+el
+en
+wh a
+endw
+fu Foo()
+endf
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (if_statement
+    (identifier)
+    (else_clause))
+  (while_loop
+    (identifier))
+  (function_definition
+    (function_declaration
+      (identifier)
+      (parameters))))
+
+================================================================================
+Blocks on one line
+================================================================================
+
+if a | echo 1 | else | echo 2 | endif
+for x in y | echo x | endfor | echo 3
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (if_statement
+    (identifier)
+    (command
+      (command_name)
+      (integer_literal))
+    (else_clause
+      (command
+        (command_name)
+        (integer_literal))))
+  (for_loop
+    (identifier)
+    (identifier)
+    (command
+      (command_name)
+      (identifier)))
+  (command
+    (command_name)
+    (integer_literal)))
+
+================================================================================
+Nested blocks
+================================================================================
+
+function! Foo() abort
+  while a
+    for x in y
+      if b
+        continue
+      endif
+    endfor
+  endwhile
+endfunction
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (function_definition
+    (bang)
+    (function_declaration
+      (identifier)
+      (parameters))
+    (while_loop
+      (identifier)
+      (for_loop
+        (identifier)
+        (identifier)
+        (if_statement
+          (identifier)
+          (command
+            (command_name)))))))
+
+================================================================================
+Try, catch and finally
+================================================================================
+
+try
+  call f()
+catch /^Vim\%((\a\+)\)\=:E\d\+/
+  echo v:exception
+catch
+catch #a/b# " comment
+finally
+  echo 1
+endtry
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (try_statement
+    (command
+      (command_name)
+      (call_expression
+        (identifier)))
+    (catch_clause
+      (pattern)
+      (command
+        (command_name)
+        (scoped_identifier
+          (scope)
+          (identifier))))
+    (catch_clause)
+    (catch_clause
+      (pattern)
+      (comment))
+    (finally_clause
+      (command
+        (command_name)
+        (integer_literal)))))
+
+================================================================================
+Augroup
+================================================================================
+
+augroup Foo
+  autocmd!
+  autocmd BufRead * if a | echo 1 | endif
+augroup END
+augroup Bar | au! | augroup end
+augroup! Foo
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (augroup_statement
+    (augroup_name)
+    (command
+      (command_name)
+      (bang))
+    (command
+      (command_name)
+      (arguments)))
+  (augroup_statement
+    (augroup_name)
+    (command
+      (command_name)
+      (bang)))
+  (command
+    (command_name)
+    (bang)
+    (arguments)))
+
+================================================================================
+Comments in blocks
+================================================================================
+
+if a " one
+  " two
+else " three
+endif " four
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (if_statement
+    (identifier)
+    (comment)
+    (comment)
+    (else_clause
+      (comment)))
+  (comment))
+
+================================================================================
+Text after endfunction is ignored
+================================================================================
+
+function Foo()
+endfunction Foo
+function Bar()
+endfunction!
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (function_definition
+    (function_declaration
+      (identifier)
+      (parameters))
+    (arguments))
+  (function_definition
+    (function_declaration
+      (identifier)
+      (parameters))
+    (arguments)))
+
+================================================================================
+Closers without a block are commands
+================================================================================
+
+endif
+else
+endfunction
+catch /x/
+augroup END
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name))
+  (command
+    (command_name))
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments)))
+
+================================================================================
+Unclosed block ends with the enclosing block
+================================================================================
+
+function Foo()
+  if a
+    echo 1
+endfunction
+echo 2
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (function_definition
+    (function_declaration
+      (identifier)
+      (parameters))
+    (if_statement
+      (identifier)
+      (command
+        (command_name)
+        (integer_literal))))
+  (command
+    (command_name)
+    (integer_literal)))
+
+================================================================================
+Unclosed blocks end with the file
+================================================================================
+
+while a
+  if b
+    echo 1
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (while_loop
+    (identifier)
+    (if_statement
+      (identifier)
+      (command
+        (command_name)
+        (integer_literal)))))
+
+================================================================================
+Block commands inside a command
+================================================================================
+
+windo if a | echo 1 | endif
+g/x/if a | d | endif
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (if_statement
+      (identifier)
+      (command
+        (command_name)
+        (integer_literal))))
+  (command
+    (command_name)
+    (pattern)
+    (if_statement
+      (identifier)
+      (command
+        (command_name)))))
+
+================================================================================
+Colon before block commands
+================================================================================
+
+:if a
+:  echo 1
+:endif
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (if_statement
+    (identifier)
+    (command
+      (command_name)
+      (integer_literal))))
+
+================================================================================
+Last line without a line break
+================================================================================
+
+if a
+  echo 1 " comment
+--------------------------------------------------------------------------------
+
+(script_file
+  (if_statement
+    (identifier)
+    (command
+      (command_name)
+      (integer_literal))
+    (comment)))

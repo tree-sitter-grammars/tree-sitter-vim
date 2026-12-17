@@ -28,8 +28,6 @@ local CLASSES = {
   'EXPR', -- one expression
   'EXPR_LIST', -- several expressions
   'LET', -- an assignment
-  'FOR', -- {var} in {expr}
-  'FUNCTION', -- a function declaration
   'SUBSTITUTE', -- {delim}pattern{delim}replacement{delim}flags, then `|` or `"`
   'DO', -- arguments are a command sequence
   'GLOBAL', -- {delim}pattern{delim} followed by a command sequence
@@ -38,6 +36,24 @@ local CLASSES = {
   'SCRIPT', -- a line of another language, or a heredoc
   'KEYMAP', -- the rest of the file is a keymap table
   'TEXT', -- followed by lines of text up to a line with only a dot
+  -- Commands that open, continue or close a block. The scanner tracks open
+  -- blocks and gives these classes only where they fit.
+  'IF', -- {expr}
+  'ELSEIF', -- {expr}
+  'ELSE',
+  'ENDIF',
+  'WHILE', -- {expr}
+  'ENDWHILE',
+  'FOR', -- {var} in {expr}
+  'ENDFOR',
+  'TRY',
+  'CATCH', -- {delim}pattern{delim}
+  'FINALLY',
+  'ENDTRY',
+  'FUNCTION', -- a function declaration
+  'ENDFUNCTION',
+  'AUGROUP', -- {name}
+  'ENDAUGROUP', -- `:augroup END`; assigned by the scanner
   'USER', -- user-defined command
   'UNKNOWN', -- lowercase word that is not a command
 }
@@ -45,17 +61,14 @@ local CLASSES = {
 -- stylua: ignore
 local CLASS_OVERRIDES = {
   EXPR = {
-    'if', 'elseif', 'while', 'return', 'throw', 'call', 'eval', 'defer',
-    'delfunction', 'caddexpr', 'cexpr', 'cgetexpr', 'laddexpr', 'lexpr',
-    'lgetexpr',
+    'return', 'throw', 'call', 'eval', 'defer', 'delfunction', 'caddexpr',
+    'cexpr', 'cgetexpr', 'laddexpr', 'lexpr', 'lgetexpr',
   },
   EXPR_LIST = {
     'echo', 'echon', 'echomsg', 'echoerr', 'execute', 'unlet', 'lockvar',
     'unlockvar',
   },
   LET = { 'let', 'const' },
-  FOR = { 'for' },
-  FUNCTION = { 'function' },
   SUBSTITUTE = { 'substitute', 'smagic', 'snomagic', '&', '~' },
   DO = {
     'argdo', 'bufdo', 'cdo', 'cfdo', 'ldo', 'lfdo', 'tabdo', 'windo',
@@ -68,6 +81,21 @@ local CLASS_OVERRIDES = {
   },
   KEYMAP = { 'loadkeymap' },
   TEXT = { 'append', 'insert', 'change' },
+  IF = { 'if' },
+  ELSEIF = { 'elseif' },
+  ELSE = { 'else' },
+  ENDIF = { 'endif' },
+  WHILE = { 'while' },
+  ENDWHILE = { 'endwhile' },
+  FOR = { 'for' },
+  ENDFOR = { 'endfor' },
+  TRY = { 'try' },
+  CATCH = { 'catch' },
+  FINALLY = { 'finally' },
+  ENDTRY = { 'endtry' },
+  FUNCTION = { 'function' },
+  ENDFUNCTION = { 'endfunction' },
+  AUGROUP = { 'augroup' },
 }
 
 -- Flags the scanner needs beyond the class.
@@ -78,6 +106,7 @@ local FLAGS = {
   { 'REGISTER', 8 }, -- a leading `"` is a register name, not a comment
   { 'SHELL', 16 }, -- arguments starting with `!` are a shell command up to the end of the line
   { 'SHELL_BANG', 32 }, -- so are all arguments after a bang (`:r!cmd`)
+  { 'BAR_FIRST', 64 }, -- a `|` before any argument ends the command (`:au! | ...`)
 }
 -- Commands that get the flags Neovim's table does not have.
 local EXTRA_FLAGS = {
@@ -85,6 +114,7 @@ local EXTRA_FLAGS = {
   REGISTER = { '@', 'redir' },
   SHELL = { 'read', 'write' },
   SHELL_BANG = { 'read' },
+  BAR_FIRST = { 'autocmd' },
 }
 
 -- `EX_*` flags from src/nvim/ex_cmds_defs.h; ex_cmds.lua does not export them all.
