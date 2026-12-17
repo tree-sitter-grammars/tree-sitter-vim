@@ -1,0 +1,94 @@
+================================================================================
+Defining a command
+================================================================================
+
+command Foo echo 1
+com! -bar -buffer RustInfo call rust#debugging#Info()
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command_statement
+    (command_name)
+    (command_name)
+    (arguments))
+  (command_statement
+    (command_name)
+    (bang)
+    (command_attribute
+      (attribute_name))
+    (command_attribute
+      (attribute_name))
+    (command_name)
+    (arguments)))
+
+================================================================================
+Command attributes
+================================================================================
+
+command -nargs=* -complete=customlist,s:Comp -range=% Foo call s:f(<q-args>)
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command_statement
+    (command_name)
+    (command_attribute
+      (attribute_name)
+      (value))
+    (command_attribute
+      (attribute_name)
+      (value))
+    (command_attribute
+      (attribute_name)
+      (value))
+    (command_name)
+    (arguments)))
+
+================================================================================
+Replacement text runs to the end of the line
+================================================================================
+
+command Foo :<line1>,<line2>call s:f() | echo "x" " y
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command_statement
+    (command_name)
+    (command_name)
+    (arguments)))
+
+================================================================================
+Listing commands
+================================================================================
+
+command
+com Foo
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command_statement
+    (command_name))
+  (command_statement
+    (command_name)
+    (command_name)))
+
+================================================================================
+Command definition on continuation lines
+================================================================================
+
+command -nargs=1 Foo
+      \ echo <args>
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command_statement
+    (command_name)
+    (command_attribute
+      (attribute_name)
+      (value))
+    (command_name)
+    (arguments)))
