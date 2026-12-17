@@ -179,5 +179,4 @@ valid Vim script, or hit a known limit. Remove a file from the list when it
 parses.
 
 `scripts/metrics.js` compares a parser with the numbers recorded for v0.8.1 in
-`test/metrics/`, and `test/legacy/` has the tests and queries of v0.8.1. Both
-are leftovers of the rewrite and are not run.
+`test/metrics/`. It is a leftover of the rewrite and is not run by CI.
