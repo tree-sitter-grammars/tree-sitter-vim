@@ -60,7 +60,7 @@ autocmd! MyGroup BufRead,BufNewFile *.txt ++once echo 1
 "                ^^^^^^^ @constant
 "                        ^^^^^^^^^^ @constant
 "                                   ^^^^^ @string.special
-"                                         ^^^^^^ @attribute
+"                                         ^^^^^^ @keyword.modifier
 "                                                ^^^^ @keyword
 
 command! -nargs=1 Foo echo <args>

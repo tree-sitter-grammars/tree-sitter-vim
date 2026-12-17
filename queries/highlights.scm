@@ -267,7 +267,7 @@
 
 (au_pattern) @string.special
 
-(au_option) @attribute
+(au_option) @keyword.modifier
 
 ; Options
 (option_name) @variable.builtin
