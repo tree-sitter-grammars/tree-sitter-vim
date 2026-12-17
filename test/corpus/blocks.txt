@@ -362,3 +362,25 @@ if a
       (command_name)
       (integer_literal))
     (comment)))
+
+================================================================================
+Closer after a modifier does not close the block
+================================================================================
+
+if a
+  silent endif
+  echo 1
+endif
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (if_statement
+    (identifier)
+    (command
+      (command_modifier
+        (command_name))
+      (command_name))
+    (command
+      (command_name)
+      (integer_literal))))

@@ -4621,11 +4621,6 @@
     }
   },
   {
-    "type": "scope",
-    "named": true,
-    "fields": {}
-  },
-  {
     "type": "scope_dict",
     "named": true,
     "fields": {},
@@ -6862,6 +6857,10 @@
     "named": false
   },
   {
+    "type": "name",
+    "named": false
+  },
+  {
     "type": "nextgroup",
     "named": false
   },
@@ -6912,6 +6911,10 @@
   {
     "type": "reset",
     "named": false
+  },
+  {
+    "type": "scope",
+    "named": true
   },
   {
     "type": "set_value",
