@@ -73,6 +73,9 @@
 (menu_statement
   name: (command_name) @keyword)
 
+(autocmd_statement
+  name: (command_name) @keyword)
+
 (command_modifier
   name: (command_name) @keyword.modifier)
 
@@ -202,6 +205,13 @@
 (keycode) @character.special
 
 (menu_priority) @number
+
+; Autocommands
+(au_event) @constant
+
+(au_pattern) @string.special
+
+(au_option) @attribute
 
 ; Options
 (option_name) @variable.builtin
