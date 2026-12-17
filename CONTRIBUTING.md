@@ -20,12 +20,12 @@ one rule per class.
 The table lives in `src/commands.h` and is generated:
 
 ```sh
-node scripts/gen-commands.js path/to/neovim
+nvim -l scripts/gen-commands.lua path/to/neovim
 ```
 
 Do not edit it by hand. A command gets a default class from its flags in
 Neovim's `ex_cmds.lua`; to give it a richer one, add it to `CLASS_OVERRIDES`
-in `scripts/gen-commands.js` and regenerate. A new class needs a name token and
+in `scripts/gen-commands.lua` and regenerate. A new class needs a name token and
 usually an argument token: add them to `CLASSES` in the generator, to
 `externals` in the [grammar] and to `enum TokenType` in the [scanner file]
 (all three in the same order).
@@ -39,8 +39,8 @@ unknown commands, speed and parser size:
 node scripts/metrics.js --compare test/metrics/v0.8.1-runtime.json path/to/neovim/runtime
 ```
 
-CI runs it against the Neovim runtime with thresholds; lower them when a change
-improves coverage.
+CI parses the Neovim runtime and fails on any error outside the files excluded
+in `.github/workflows/ci.yml`; remove a file from that list when it parses.
 
 ## Tests
 

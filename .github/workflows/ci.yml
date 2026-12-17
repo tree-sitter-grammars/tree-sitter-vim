@@ -39,12 +39,14 @@ jobs:
           path: .tests/neovim
           sparse-checkout: runtime/
 
-      # Thresholds are the current numbers; lower them as coverage improves.
-      - name: Measure against the Neovim runtime
-        run: >-
-          node scripts/metrics.js
-          --max-error-files 5 --max-error-lines 0.05
-          .tests/neovim/runtime
+      - name: Parse corpus
+        uses: tree-sitter/parse-action@v4
+        with:
+          files: |-
+            .tests/neovim/runtime/**/*.vim
+            !.tests/neovim/runtime/autoload/spotbugs.vim
+            !.tests/neovim/runtime/indent/dylan.vim
+            !.tests/neovim/runtime/syntax/vim.vim
 
   query:
     name: Validate queries

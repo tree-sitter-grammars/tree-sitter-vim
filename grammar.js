@@ -2,7 +2,7 @@
 
 // Vimscript is a line-oriented, command-dispatched language: how a command's
 // arguments are lexed depends on the command. The external scanner resolves
-// command names against Neovim's command table (see scripts/gen-commands.js)
+// command names against Neovim's command table (see scripts/gen-commands.lua)
 // and reports the argument class; each class has one rule here.
 
 const PREC = {
