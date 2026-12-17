@@ -21,6 +21,7 @@ typedef enum {
   CLASS_TEXT,
   CLASS_HIGHLIGHT,
   CLASS_SET,
+  CLASS_SYNTAX,
   CLASS_IF,
   CLASS_ELSEIF,
   CLASS_ELSE,
@@ -49,6 +50,7 @@ enum {
   CMD_FLAG_SHELL = 16,
   CMD_FLAG_SHELL_BANG = 32,
   CMD_FLAG_BAR_FIRST = 64,
+  CMD_FLAG_ANY_DELIMITER = 128,
 };
 
 typedef struct {
@@ -515,7 +517,7 @@ static const VimCommand vim_commands[VIM_COMMAND_COUNT] = {
   {"suspend", 7, 3, CLASS_BAR_COMMENT, CMD_FLAG_BANG},
   {"sview", 5, 2, CLASS_BAR_COMMENT, CMD_FLAG_BANG | CMD_FLAG_XFILE},
   {"swapname", 8, 2, CLASS_BAR_COMMENT, 0},
-  {"syntax", 6, 2, CLASS_LINE, 0},
+  {"syntax", 6, 2, CLASS_SYNTAX, CMD_FLAG_ANY_DELIMITER},
   {"syntime", 7, 5, CLASS_BAR_COMMENT, 0},
   {"syncbind", 8, 4, CLASS_BAR_COMMENT, 0},
   {"t", 1, 1, CLASS_BAR_COMMENT, 0},

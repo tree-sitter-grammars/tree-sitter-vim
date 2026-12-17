@@ -64,6 +64,9 @@
 (set_statement
   name: (command_name) @keyword)
 
+(syntax_statement
+  name: (command_name) @keyword)
+
 (command_modifier
   name: (command_name) @keyword.modifier)
 
@@ -136,6 +139,56 @@
 
 (highlight_statement
   "NONE" @constant.builtin)
+
+; Syntax
+(syntax_statement
+  [
+    "keyword"
+    "match"
+    "region"
+    "cluster"
+    "sync"
+    "clear"
+    "list"
+    "include"
+    "case"
+    "spell"
+    "conceal"
+    "foldlevel"
+    "iskeyword"
+    "on"
+    "off"
+    "enable"
+    "manual"
+    "reset"
+    "fromstart"
+    "ccomment"
+    "linecont"
+    "grouphere"
+    "groupthere"
+  ] @keyword)
+
+(syntax_statement
+  name: [
+    "minlines"
+    "maxlines"
+    "lines"
+    "linebreaks"
+  ] @property)
+
+(syntax_argument
+  name: _ @property)
+
+(syntax_region_pattern
+  name: _ @property)
+
+(keyword) @string
+
+(pattern_offset) @string.special
+
+(filename) @string.special.path
+
+(value) @constant
 
 ; Options
 (option_name) @variable.builtin
