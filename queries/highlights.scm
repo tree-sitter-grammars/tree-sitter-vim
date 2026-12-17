@@ -2,7 +2,7 @@
 (identifier) @variable
 
 ((identifier) @constant
-  (#lua-match? @constant "^[A-Z][A-Z_0-9]*$"))
+  (#match? @constant "^[A-Z][A-Z_0-9]*$"))
 
 (scope) @module
 
@@ -278,7 +278,7 @@
 (set_value) @string
 
 ((set_value) @number
-  (#lua-match? @number "^%d+$"))
+  (#match? @number "^[0-9]+$"))
 
 ((set_item
   option: (option_name) @variable.builtin

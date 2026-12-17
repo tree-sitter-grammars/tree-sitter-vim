@@ -1,8 +1,10 @@
 let s:var = g:dict.key + len("str") - 1.5
 " <- @keyword
 "   ^^ @module
+"     ^^^ @variable
 "         ^ @operator
 "           ^^ @module
+"             ^^^^ @variable
 "                  ^^^ @variable.member
 "                      ^ @operator
 "                        ^^^ @function.call

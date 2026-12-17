@@ -155,14 +155,12 @@ characters, and no library calls to look up a command.
 
 ## Queries
 
-The queries in `queries/` are the reference for nvim-treesitter and follow its
-conventions: `#lua-match?` with Lua patterns instead of `#match?`, and
-`indents.scm` uses the captures of its indent module. Format them with
-`ts_query_ls format queries/`; CI checks the format and that the queries are
-valid for the parser.
-
-The tree-sitter CLI does not know `#lua-match?`, so `tree-sitter test` cannot
-check what depends on it. Check such patterns in Neovim.
+The queries in `queries/` are the reference for nvim-treesitter. They use its
+captures, and `indents.scm` uses those of its indent module. Predicates are
+limited to the ones the tree-sitter CLI knows (`#eq?`, `#any-of?`, `#match?`),
+so that `tree-sitter test` covers them; nvim-treesitter replaces `#match?` by
+`#lua-match?`. Format the queries with `ts_query_ls format queries/`; CI checks
+the format and that the queries are valid for the parser.
 
 ## Tests
 
