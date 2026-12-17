@@ -665,7 +665,7 @@ export default grammar({
     _function_field: ($) =>
       seq(
         field("value", $._function_name),
-        $._field_dot,
+        alias($._field_dot, "."),
         field("field", alias($._immediate_name, $.identifier)),
       ),
     _function_index: ($) =>
@@ -798,7 +798,7 @@ export default grammar({
         PREC.POSTFIX,
         seq(
           field("value", $._dict_like),
-          $._field_dot,
+          alias($._field_dot, "."),
           field("field", alias($._immediate_name, $.identifier)),
         ),
       ),

@@ -9,7 +9,8 @@
         "vim"
       ],
       "highlights": "queries/vim/highlights.scm",
-      "injections": "queries/vim/injections.scm"
+      "injections": "queries/vim/injections.scm",
+      "locals": "queries/vim/locals.scm"
     }
   ],
   "metadata": {

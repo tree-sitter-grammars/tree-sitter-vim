@@ -1,7 +1,22 @@
 ; Variables
 (identifier) @variable
 
+((identifier) @constant
+  (#lua-match? @constant "^[A-Z][A-Z_0-9]*$"))
+
 (scope) @module
+
+((scoped_identifier
+  (scope) @module
+  (identifier) @boolean)
+  (#eq? @module "v:")
+  (#any-of? @boolean "true" "false"))
+
+((scoped_identifier
+  (scope) @module
+  (identifier) @constant.builtin)
+  (#eq? @module "v:")
+  (#any-of? @constant.builtin "null" "none"))
 
 (parameters
   (identifier) @variable.parameter)
@@ -52,11 +67,43 @@
   field: (identifier) @variable.member)
 
 ; Commands
+; Arguments of some commands
+((command
+  name: (command_name) @keyword
+  arguments: (arguments) @constant)
+  (#any-of? @keyword "norm" "norma" "normal"))
+
+((command
+  name: (command_name) @keyword
+  arguments: (arguments) @string)
+  (#any-of? @keyword
+    "colo" "color" "colors" "colorsc" "colorsch" "colorsche" "colorschem" "colorscheme"))
+
+((command
+  name: (command_name) @keyword
+  arguments: (arguments) @string.special)
+  (#any-of? @keyword
+    "scripte" "scripten" "scriptenc" "scriptenco" "scriptencod" "scriptencodi" "scriptencodin"
+    "scriptencoding"))
+
 (command
   name: (command_name) @keyword)
 
 (let_statement
   name: (command_name) @keyword)
+
+; Commands that are keywords in other languages, with their abbreviations
+((command
+  name: (command_name) @keyword.return)
+  (#any-of? @keyword.return "retu" "retur" "return" "fini" "finis" "finish"))
+
+((command
+  name: (command_name) @keyword.exception)
+  (#any-of? @keyword.exception "th" "thr" "thro" "throw"))
+
+((command
+  name: (command_name) @keyword.repeat)
+  (#any-of? @keyword.repeat "brea" "break" "con" "cont" "conti" "contin" "continu" "continue"))
 
 (highlight_statement
   name: (command_name) @keyword)
@@ -82,7 +129,8 @@
 (command_statement
   defined: (command_name) @function.macro)
 
-(attribute_name) @attribute
+(command_attribute
+  name: (attribute_name) @property)
 
 (command_modifier
   name: (command_name) @keyword.modifier)
@@ -208,7 +256,7 @@
 (value) @constant
 
 ; Mappings
-(map_argument) @attribute
+(map_argument) @constant.builtin
 
 (keycode) @character.special
 
@@ -228,6 +276,16 @@
   operator: _ @operator)
 
 (set_value) @string
+
+((set_value) @number
+  (#lua-match? @number "^%d+$"))
+
+((set_item
+  option: (option_name) @variable.builtin
+  value: (set_value) @function)
+  (#any-of? @variable.builtin
+    "tagfunc" "tfu" "completefunc" "cfu" "omnifunc" "ofu" "operatorfunc" "opfunc" "findfunc" "ffu"
+    "thesaurusfunc" "tsrfu" "quickfixtextfunc" "qftf"))
 
 [
   (marker_definition)
@@ -266,6 +324,16 @@
 (unary_operation
   operator: _ @operator)
 
+(binary_operation
+  operator: [
+    "is"
+    "is#"
+    "is?"
+    "isnot"
+    "isnot#"
+    "isnot?"
+  ] @keyword.operator)
+
 (let_statement
   operator: _ @operator)
 
@@ -300,10 +368,19 @@
   "|"
 ] @punctuation.delimiter
 
+(dictionary_entry
+  ":" @punctuation.delimiter)
+
+(slice_expression
+  ":" @punctuation.delimiter)
+
+(field_expression
+  "." @punctuation.delimiter)
+
 ; Comments
 [
   (comment)
   (line_continuation_comment)
-] @comment
+] @spell @comment
 
 (shebang) @keyword.directive

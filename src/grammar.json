@@ -4781,8 +4781,13 @@
           }
         },
         {
-          "type": "SYMBOL",
-          "name": "_field_dot"
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_field_dot"
+          },
+          "named": false,
+          "value": "."
         },
         {
           "type": "FIELD",
@@ -6643,8 +6648,13 @@
             }
           },
           {
-            "type": "SYMBOL",
-            "name": "_field_dot"
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_field_dot"
+            },
+            "named": false,
+            "value": "."
           },
           {
             "type": "FIELD",

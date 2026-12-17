@@ -1,10 +1,8 @@
 let s:var = g:dict.key + len("str") - 1.5
 " <- @keyword
 "   ^^ @module
-"     ^^^ @variable
 "         ^ @operator
 "           ^^ @module
-"             ^^^^ @variable
 "                  ^^^ @variable.member
 "                      ^ @operator
 "                        ^^^ @function.call
@@ -32,3 +30,9 @@ echo x ? 1 : 0x1F
 "      ^ @keyword.conditional.ternary
 "        ^ @number
 "            ^^^^ @number
+
+let x = FOO is v:true ? d.key : v:null
+"       ^^^ @constant
+"           ^^ @keyword.operator
+"                        ^ @punctuation.delimiter
+"                         ^^^ @variable.member
