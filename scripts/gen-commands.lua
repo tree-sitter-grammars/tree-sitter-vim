@@ -44,6 +44,7 @@ local CLASSES = {
   'MAP',
   'MENU',
   'AUTOCMD',
+  'COMMAND',
   -- Commands that open, continue or close a block. The scanner tracks open
   -- blocks and gives these classes only where they fit.
   'IF', -- {expr}
@@ -93,6 +94,7 @@ local CLASS_OVERRIDES = {
   SET = { 'set', 'setlocal', 'setglobal' },
   SYNTAX = { 'syntax' },
   AUTOCMD = { 'autocmd' },
+  COMMAND = { 'command' },
   IF = { 'if' },
   ELSEIF = { 'elseif' },
   ELSE = { 'else' },

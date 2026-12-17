@@ -76,6 +76,14 @@
 (autocmd_statement
   name: (command_name) @keyword)
 
+(command_statement
+  name: (command_name) @keyword)
+
+(command_statement
+  defined: (command_name) @function.macro)
+
+(attribute_name) @attribute
+
 (command_modifier
   name: (command_name) @keyword.modifier)
 

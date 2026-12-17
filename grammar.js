@@ -50,6 +50,7 @@ export default grammar({
     $._name_map,
     $._name_menu,
     $._name_autocmd,
+    $._name_command,
     $._name_if,
     $._name_elseif,
     $._name_else,
@@ -158,6 +159,7 @@ export default grammar({
         $.map_statement,
         $.menu_statement,
         $.autocmd_statement,
+        $.command_statement,
       ),
 
     // Blocks
@@ -603,6 +605,35 @@ export default grammar({
       ),
     // Ends at a blank.
     au_pattern: (_) => /([^ \t\r\n\\]|\\.?)+/,
+
+    // :h :command
+    // The replacement text is not parsed: it is a command only after `<args>`
+    // and the like are filled in.
+    command_statement: ($) =>
+      command(
+        $,
+        $._name_command,
+        seq(
+          repeat($.command_attribute),
+          optional(
+            seq(
+              field("defined", alias(/[A-Z][a-zA-Z0-9]*/, $.command_name)),
+              optional(field("replacement", alias(repeat1($._arg_line), $.arguments))),
+            ),
+          ),
+        ),
+      ),
+    // :h :command-attributes
+    command_attribute: ($) =>
+      seq(
+        field("name", alias(/-[a-zA-Z]+/, $.attribute_name)),
+        optional(
+          seq(
+            token.immediate("="),
+            field("value", alias(token.immediate(/[^ \t\r\n]+/), $.value)),
+          ),
+        ),
+      ),
 
     // :h user-commands
     // Whether `|` and `"` belong to the arguments depends on how the command
