@@ -36,6 +36,9 @@ local CLASSES = {
   'SCRIPT', -- a line of another language, or a heredoc
   'KEYMAP', -- the rest of the file is a keymap table
   'TEXT', -- followed by lines of text up to a line with only a dot
+  -- Commands whose arguments the grammar parses
+  'HIGHLIGHT',
+  'SET',
   -- Commands that open, continue or close a block. The scanner tracks open
   -- blocks and gives these classes only where they fit.
   'IF', -- {expr}
@@ -81,6 +84,8 @@ local CLASS_OVERRIDES = {
   },
   KEYMAP = { 'loadkeymap' },
   TEXT = { 'append', 'insert', 'change' },
+  HIGHLIGHT = { 'highlight' },
+  SET = { 'set', 'setlocal', 'setglobal' },
   IF = { 'if' },
   ELSEIF = { 'elseif' },
   ELSE = { 'else' },

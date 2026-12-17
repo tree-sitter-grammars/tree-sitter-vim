@@ -58,6 +58,12 @@
 (let_statement
   name: (command_name) @keyword)
 
+(highlight_statement
+  name: (command_name) @keyword)
+
+(set_statement
+  name: (command_name) @keyword)
+
 (command_modifier
   name: (command_name) @keyword.modifier)
 
@@ -113,6 +119,31 @@
 
 (heredoc
   (parameter) @keyword)
+
+; Highlight groups
+(highlight_statement
+  [
+    "clear"
+    "default"
+    "link"
+  ] @keyword)
+
+(hl_group) @type
+
+(hl_key) @property
+
+(hl_value) @constant
+
+(highlight_statement
+  "NONE" @constant.builtin)
+
+; Options
+(option_name) @variable.builtin
+
+(set_item
+  operator: _ @operator)
+
+(set_value) @string
 
 [
   (marker_definition)

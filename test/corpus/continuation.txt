@@ -17,9 +17,14 @@ set tw=78
     (list
       (integer_literal)
       (integer_literal)))
-  (command
+  (set_statement
     (command_name)
-    (arguments)))
+    (set_item
+      (option_name)
+      (set_value))
+    (set_item
+      (option_name)
+      (set_value))))
 
 ================================================================================
 Comment between continuation lines
