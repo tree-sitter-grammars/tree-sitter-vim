@@ -5,6 +5,7 @@
 -- Sources of truth:
 --   src/nvim/ex_cmds.lua   command names, order (= abbreviation precedence) and flags
 --   src/nvim/ex_docmd.c    `cmdmods[]`: command modifiers and their minimal lengths
+--   src/nvim/auevents.lua  autocommand events and their aliases
 --
 -- Every command gets an argument class. The default follows from the flags
 -- (see `separate_nextcmd()` in ex_docmd.c); `CLASS_OVERRIDES` below assigns
@@ -42,6 +43,7 @@ local CLASSES = {
   'SYNTAX',
   'MAP',
   'MENU',
+  'AUTOCMD',
   -- Commands that open, continue or close a block. The scanner tracks open
   -- blocks and gives these classes only where they fit.
   'IF', -- {expr}
@@ -90,6 +92,7 @@ local CLASS_OVERRIDES = {
   HIGHLIGHT = { 'highlight' },
   SET = { 'set', 'setlocal', 'setglobal' },
   SYNTAX = { 'syntax' },
+  AUTOCMD = { 'autocmd' },
   IF = { 'if' },
   ELSEIF = { 'elseif' },
   ELSE = { 'else' },
@@ -121,8 +124,7 @@ local FLAGS = {
   { 'REGISTER', 8 }, -- a leading `"` is a register name, not a comment
   { 'SHELL', 16 }, -- arguments starting with `!` are a shell command up to the end of the line
   { 'SHELL_BANG', 32 }, -- so are all arguments after a bang (`:r!cmd`)
-  { 'BAR_FIRST', 64 }, -- a `|` before any argument ends the command (`:au! | ...`)
-  { 'ANY_DELIMITER', 128 }, -- patterns can be delimited by any character
+  { 'ANY_DELIMITER', 64 }, -- patterns can be delimited by any character
 }
 -- Commands that get the flags Neovim's table does not have.
 local EXTRA_FLAGS = {
@@ -130,7 +132,6 @@ local EXTRA_FLAGS = {
   REGISTER = { '@', 'redir' },
   SHELL = { 'read', 'write' },
   SHELL_BANG = { 'read' },
-  BAR_FIRST = { 'autocmd' },
   ANY_DELIMITER = { 'syntax' },
 }
 
@@ -170,6 +171,17 @@ for name, minlen in cmdmods:gmatch('{ "(%a+)", (%d+), %a+ }') do
   is_modifier[name] = true
 end
 assert(#commands >= 500 and #modifiers >= 20, 'failed to read the Neovim sources')
+
+-- Autocommand events, in lower case: their names are not case sensitive.
+local auevents = dofile(vim.fs.joinpath(nvim, 'src/nvim/auevents.lua'))
+local events = {}
+for _, names in ipairs({ auevents.events, auevents.aliases }) do
+  for name in pairs(names) do
+    events[#events + 1] = name:lower()
+  end
+end
+table.sort(events)
+assert(#events >= 100, 'failed to read the autocommand events')
 
 local overrides = {}
 for class, names in pairs(CLASS_OVERRIDES) do
@@ -296,6 +308,7 @@ emit('')
 emit('#define VIM_COMMAND_COUNT %d', #commands)
 emit('#define VIM_COMMAND_FIRST_OTHER %d', first_other)
 emit('#define VIM_MODIFIER_COUNT %d', #modifiers)
+emit('#define VIM_EVENT_COUNT %d', #events)
 emit('')
 emit('// In Neovim\'s table order: the first entry that starts with the typed word wins.')
 emit('static const VimCommand vim_commands[VIM_COMMAND_COUNT] = {')
@@ -319,6 +332,13 @@ for _, mod in ipairs(modifiers) do
 end
 emit('};')
 emit('')
+emit('// Autocommand events, in lower case.')
+emit('static const char *const vim_events[VIM_EVENT_COUNT] = {')
+for _, event in ipairs(events) do
+  emit('  "%s",', event)
+end
+emit('};')
+emit('')
 emit('#endif  // TREE_SITTER_VIM_COMMANDS_H_')
 emit('')
 
@@ -331,7 +351,7 @@ for _, cmd in ipairs(commands) do
   local class = class_of(cmd)
   counts[class] = (counts[class] or 0) + 1
 end
-print(('src/commands.h: %d commands, %d modifiers (Neovim %s)'):format(#commands, #modifiers, rev))
+print(('src/commands.h: %d commands, %d modifiers, %d events (Neovim %s)'):format(#commands, #modifiers, #events, rev))
 for _, class in ipairs(CLASSES) do
   if counts[class] then
     print(('  %-12s %d'):format(class, counts[class]))

@@ -5,6 +5,21 @@
     "fields": {}
   },
   {
+    "type": "au_event_list",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "au_event",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "augroup_statement",
     "named": true,
     "fields": {
@@ -14,6 +29,10 @@
         "types": [
           {
             "type": "augroup_statement",
+            "named": true
+          },
+          {
+            "type": "autocmd_statement",
             "named": true
           },
           {
@@ -113,6 +132,146 @@
         },
         {
           "type": "comment",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "autocmd_statement",
+    "named": true,
+    "fields": {
+      "group": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "augroup_name",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "command_name",
+            "named": true
+          }
+        ]
+      },
+      "pattern": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "au_pattern",
+            "named": true
+          }
+        ]
+      },
+      "range": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "range",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "au_event_list",
+          "named": true
+        },
+        {
+          "type": "au_option",
+          "named": true
+        },
+        {
+          "type": "augroup_statement",
+          "named": true
+        },
+        {
+          "type": "autocmd_statement",
+          "named": true
+        },
+        {
+          "type": "bang",
+          "named": true
+        },
+        {
+          "type": "command",
+          "named": true
+        },
+        {
+          "type": "command_modifier",
+          "named": true
+        },
+        {
+          "type": "for_loop",
+          "named": true
+        },
+        {
+          "type": "function_definition",
+          "named": true
+        },
+        {
+          "type": "highlight_statement",
+          "named": true
+        },
+        {
+          "type": "if_statement",
+          "named": true
+        },
+        {
+          "type": "let_statement",
+          "named": true
+        },
+        {
+          "type": "map_statement",
+          "named": true
+        },
+        {
+          "type": "menu_statement",
+          "named": true
+        },
+        {
+          "type": "range_statement",
+          "named": true
+        },
+        {
+          "type": "set_statement",
+          "named": true
+        },
+        {
+          "type": "syntax_statement",
+          "named": true
+        },
+        {
+          "type": "try_statement",
+          "named": true
+        },
+        {
+          "type": "unknown_command",
+          "named": true
+        },
+        {
+          "type": "user_command",
+          "named": true
+        },
+        {
+          "type": "vim9_definition",
+          "named": true
+        },
+        {
+          "type": "while_loop",
           "named": true
         }
       ]
@@ -661,6 +820,10 @@
             "named": true
           },
           {
+            "type": "autocmd_statement",
+            "named": true
+          },
+          {
             "type": "command",
             "named": true
           },
@@ -783,6 +946,10 @@
       "types": [
         {
           "type": "augroup_statement",
+          "named": true
+        },
+        {
+          "type": "autocmd_statement",
           "named": true
         },
         {
@@ -1483,6 +1650,10 @@
             "named": true
           },
           {
+            "type": "autocmd_statement",
+            "named": true
+          },
+          {
             "type": "command",
             "named": true
           },
@@ -1570,6 +1741,10 @@
         "types": [
           {
             "type": "augroup_statement",
+            "named": true
+          },
+          {
+            "type": "autocmd_statement",
             "named": true
           },
           {
@@ -1823,6 +1998,10 @@
             "named": true
           },
           {
+            "type": "autocmd_statement",
+            "named": true
+          },
+          {
             "type": "command",
             "named": true
           },
@@ -1910,6 +2089,10 @@
         "types": [
           {
             "type": "augroup_statement",
+            "named": true
+          },
+          {
+            "type": "autocmd_statement",
             "named": true
           },
           {
@@ -2269,6 +2452,10 @@
             "named": true
           },
           {
+            "type": "autocmd_statement",
+            "named": true
+          },
+          {
             "type": "command",
             "named": true
           },
@@ -2498,6 +2685,10 @@
         "types": [
           {
             "type": "augroup_statement",
+            "named": true
+          },
+          {
+            "type": "autocmd_statement",
             "named": true
           },
           {
@@ -4352,6 +4543,10 @@
           "named": true
         },
         {
+          "type": "autocmd_statement",
+          "named": true
+        },
+        {
           "type": "command",
           "named": true
         },
@@ -5412,6 +5607,10 @@
             "named": true
           },
           {
+            "type": "autocmd_statement",
+            "named": true
+          },
+          {
             "type": "command",
             "named": true
           },
@@ -5747,6 +5946,10 @@
         "types": [
           {
             "type": "augroup_statement",
+            "named": true
+          },
+          {
+            "type": "autocmd_statement",
             "named": true
           },
           {
@@ -6096,10 +6299,6 @@
     "named": false
   },
   {
-    "type": "<SID>",
-    "named": false
-  },
-  {
     "type": "=",
     "named": false
   },
@@ -6186,6 +6385,18 @@
   {
     "type": "add",
     "named": false
+  },
+  {
+    "type": "au_event",
+    "named": true
+  },
+  {
+    "type": "au_option",
+    "named": true
+  },
+  {
+    "type": "au_pattern",
+    "named": true
   },
   {
     "type": "augroup",

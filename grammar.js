@@ -49,6 +49,7 @@ export default grammar({
     $._name_syntax,
     $._name_map,
     $._name_menu,
+    $._name_autocmd,
     $._name_if,
     $._name_elseif,
     $._name_else,
@@ -100,6 +101,9 @@ export default grammar({
     $._line_end,
     $._group_comma,
     $._group_trailing_comma,
+    $._au_group,
+    $._au_event,
+    $._au_option,
     $._error_sentinel,
   ],
 
@@ -153,6 +157,7 @@ export default grammar({
         $.syntax_statement,
         $.map_statement,
         $.menu_statement,
+        $.autocmd_statement,
       ),
 
     // Blocks
@@ -570,6 +575,35 @@ export default grammar({
       ),
     menu_priority: (_) => token(prec(1, /[0-9.]+/)),
 
+    // :h :autocmd
+    // The scanner tells a group from an event by the names of the events.
+    autocmd_statement: ($) =>
+      prec.right(command(
+        $,
+        $._name_autocmd,
+        choice(
+          field("group", alias($._au_group, $.augroup_name)),
+          seq(
+            optional(field("group", alias($._au_group, $.augroup_name))),
+            $.au_event_list,
+            optional(
+              seq(
+                field("pattern", $.au_pattern),
+                repeat(alias($._au_option, $.au_option)),
+                optional($._commands),
+              ),
+            ),
+          ),
+        ),
+      )),
+    au_event_list: ($) =>
+      seq(
+        alias($._au_event, $.au_event),
+        repeat(seq(token.immediate(prec(1, ",")), alias($._au_event, $.au_event))),
+      ),
+    // Ends at a blank.
+    au_pattern: (_) => /([^ \t\r\n\\]|\\.?)+/,
+
     // :h user-commands
     // Whether `|` and `"` belong to the arguments depends on how the command
     // was defined. They are taken to end the command, as for most commands,
@@ -851,7 +885,7 @@ export default grammar({
 
     // A scope without a name is the Dictionary of its variables.
     scope_dict: ($) => $.scope,
-    scope: (_) => choice(/[bwtglsav]:/, "<SID>"),
+    scope: (_) => choice(/[bwtglsav]:/, /<[sS][iI][dD]>/),
 
     // :h expr-option, :h expr-env, :h expr-register
     option: (_) => /&([lg]:)?[a-zA-Z_][a-zA-Z0-9_]*/,

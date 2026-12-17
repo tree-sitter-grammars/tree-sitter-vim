@@ -168,15 +168,22 @@ augroup! Foo
 (script_file
   (augroup_statement
     (augroup_name)
-    (command
+    (autocmd_statement
       (command_name)
       (bang))
-    (command
+    (autocmd_statement
       (command_name)
-      (arguments)))
+      (au_event_list
+        (au_event))
+      (au_pattern)
+      (if_statement
+        (identifier)
+        (command
+          (command_name)
+          (integer_literal)))))
   (augroup_statement
     (augroup_name)
-    (command
+    (autocmd_statement
       (command_name)
       (bang)))
   (command

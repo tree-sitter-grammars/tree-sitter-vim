@@ -53,3 +53,12 @@ an 10.320 &File.&Open<Tab>:e :e<CR>
 " <- @keyword
 "  ^^^^^^ @number
 "                    ^^^^^ @character.special
+
+autocmd! MyGroup BufRead,BufNewFile *.txt ++once echo 1
+" <- @keyword
+"        ^^^^^^^ @module
+"                ^^^^^^^ @constant
+"                        ^^^^^^^^^^ @constant
+"                                   ^^^^^ @string.special
+"                                         ^^^^^^ @attribute
+"                                                ^^^^ @keyword
