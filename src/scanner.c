@@ -100,6 +100,7 @@ typedef struct {
   bool pending_bang;     // the command name was just lexed and accepts `!`
   bool arg_started;      // an argument fragment was already lexed
   bool shell;            // arguments are a shell command
+  bool no_comment;       // a `"` in the arguments does not start a comment
   uint8_t sub_stage;     // progress through `:s` arguments
   uint8_t quote;         // delimiter of a string continued on the next line
   uint8_t interpolation_depth;
@@ -115,7 +116,7 @@ typedef struct {
   uint8_t blocks[BLOCK_MAX];
 } Scanner;
 
-#define STATE_SIZE (8 + INTERPOLATION_MAX + 4 + 8 + 4)
+#define STATE_SIZE (9 + INTERPOLATION_MAX + 4 + 8 + 4)
 
 static inline void reset(Scanner *s) { memset(s, 0, sizeof(*s)); }
 
@@ -132,6 +133,7 @@ unsigned tree_sitter_vim_external_scanner_serialize(void *payload, char *buffer)
   buffer[n++] = (char)s->pending_bang;
   buffer[n++] = (char)s->arg_started;
   buffer[n++] = (char)s->shell;
+  buffer[n++] = (char)s->no_comment;
   buffer[n++] = (char)s->sub_stage;
   buffer[n++] = (char)s->quote;
   buffer[n++] = (char)s->interpolation_depth;
@@ -162,6 +164,7 @@ void tree_sitter_vim_external_scanner_deserialize(void *payload, const char *buf
   s->pending_bang = buffer[n++] != 0;
   s->arg_started = buffer[n++] != 0;
   s->shell = buffer[n++] != 0;
+  s->no_comment = buffer[n++] != 0;
   s->sub_stage = (uint8_t)buffer[n++];
   s->quote = (uint8_t)buffer[n++];
   s->interpolation_depth = (uint8_t)buffer[n++];
@@ -656,6 +659,7 @@ static bool scan_command_name(Scanner *s, TSLexer *lexer, const bool *valid) {
   }
   begin_command(s, flags);
   s->trim = cls == CLASS_TEXT;  // the closing dot may be indented
+  s->no_comment = cls == CLASS_MAP || cls == CLASS_MENU;
   lexer->result_symbol = (TSSymbol)(NAME_BASE + cls);
   return true;
 }
@@ -1377,7 +1381,8 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
     }
   }
 
-  if (c == '"' && valid[COMMENT]) {
+  // Where a command can start, the arguments of the last one are over.
+  if (c == '"' && valid[COMMENT] && (!s->no_comment || valid[NAME_BASE])) {
     consume_line(lexer);
     lexer->result_symbol = COMMENT;
     return true;

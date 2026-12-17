@@ -67,6 +67,12 @@
 (syntax_statement
   name: (command_name) @keyword)
 
+(map_statement
+  name: (command_name) @keyword)
+
+(menu_statement
+  name: (command_name) @keyword)
+
 (command_modifier
   name: (command_name) @keyword.modifier)
 
@@ -189,6 +195,13 @@
 (filename) @string.special.path
 
 (value) @constant
+
+; Mappings
+(map_argument) @attribute
+
+(keycode) @character.special
+
+(menu_priority) @number
 
 ; Options
 (option_name) @variable.builtin
