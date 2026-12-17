@@ -2,7 +2,7 @@
 
 The grammar was rewritten around Neovim's command table. Every builtin command
 is now recognized, and most of them share one node. This lists what changed
-for queries written against v0.8.1. `queries/vim/` has the reference queries.
+for queries written against v0.8.1. `queries/` has the reference queries.
 
 ## The general shape
 

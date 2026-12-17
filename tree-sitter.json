@@ -8,9 +8,9 @@
       "file-types": [
         "vim"
       ],
-      "highlights": "queries/vim/highlights.scm",
-      "injections": "queries/vim/injections.scm",
-      "locals": "queries/vim/locals.scm"
+      "highlights": "queries/highlights.scm",
+      "injections": "queries/injections.scm",
+      "locals": "queries/locals.scm"
     }
   ],
   "metadata": {
