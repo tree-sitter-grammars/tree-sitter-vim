@@ -1,0 +1,200 @@
+================================================================================
+Mappings
+================================================================================
+
+map a b
+nnoremap <Leader>x :call Foo()<CR>
+nmap << <Plug>(foo)
+vnoremap < <gv
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (map_statement
+    (command_name)
+    (map_side)
+    (map_side))
+  (map_statement
+    (command_name)
+    (map_side
+      (keycode))
+    (map_side
+      (keycode)))
+  (map_statement
+    (command_name)
+    (map_side)
+    (map_side
+      (keycode)))
+  (map_statement
+    (command_name)
+    (map_side)
+    (map_side)))
+
+================================================================================
+Map arguments
+================================================================================
+
+nnoremap <silent> <buffer> x y
+inoremap <expr><Tab> pumvisible() ? "\<C-n>" : "\<Tab>"
+map <BUFFER>x y
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (map_statement
+    (command_name)
+    (map_argument)
+    (map_argument)
+    (map_side)
+    (map_side))
+  (map_statement
+    (command_name)
+    (map_argument)
+    (map_side
+      (keycode))
+    (map_side))
+  (map_statement
+    (command_name)
+    (map_argument)
+    (map_side)
+    (map_side)))
+
+================================================================================
+Listing and removing mappings
+================================================================================
+
+map
+nmap ,a
+unmap <buffer> x
+map! <F1>
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (map_statement
+    (command_name))
+  (map_statement
+    (command_name)
+    (map_side))
+  (map_statement
+    (command_name)
+    (map_argument)
+    (map_side))
+  (map_statement
+    (command_name)
+    (bang)
+    (map_side
+      (keycode))))
+
+================================================================================
+Mapping ends at an unescaped bar
+================================================================================
+
+map a b\|c <Bar> d | echo 1
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (map_statement
+    (command_name)
+    (map_side)
+    (map_side
+      (keycode)))
+  (command
+    (command_name)
+    (integer_literal)))
+
+================================================================================
+Quote in a mapping is not a comment
+================================================================================
+
+noremap x y " z
+map a b | " comment
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (map_statement
+    (command_name)
+    (map_side)
+    (map_side))
+  (map_statement
+    (command_name)
+    (map_side)
+    (map_side))
+  (comment))
+
+================================================================================
+Mapping on continuation lines
+================================================================================
+
+map a b
+      \ c
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (map_statement
+    (command_name)
+    (map_side)
+    (map_side)))
+
+================================================================================
+Abbreviations
+================================================================================
+
+iabbrev teh the
+cnoreabbrev <expr> W getcmdtype() == ':' ? 'w' : 'W'
+unabbreviate teh
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (map_statement
+    (command_name)
+    (map_side)
+    (map_side))
+  (map_statement
+    (command_name)
+    (map_argument)
+    (map_side)
+    (map_side))
+  (map_statement
+    (command_name)
+    (map_side)))
+
+================================================================================
+Menus
+================================================================================
+
+an 10.320 &File.&Open\.\.\.<Tab>:e :browse confirm e<CR>
+amenu <silent> PopUp.Foo\ Bar :echo<CR>
+tmenu ToolBar.Open Open file
+aunmenu Foo.Bar
+menu
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (menu_statement
+    (command_name)
+    (menu_priority)
+    (map_side
+      (keycode))
+    (map_side
+      (keycode)))
+  (menu_statement
+    (command_name)
+    (map_argument)
+    (map_side)
+    (map_side
+      (keycode)))
+  (menu_statement
+    (command_name)
+    (map_side)
+    (map_side))
+  (menu_statement
+    (command_name)
+    (map_side))
+  (menu_statement
+    (command_name)))

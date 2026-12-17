@@ -46,9 +46,10 @@ echo "a" "b"
     (command_name)
     (bang)
     (arguments))
-  (command
+  (map_statement
     (command_name)
-    (arguments))
+    (map_side)
+    (map_side))
   (command
     (command_name)
     (string_literal)

@@ -40,6 +40,8 @@ local CLASSES = {
   'HIGHLIGHT',
   'SET',
   'SYNTAX',
+  'MAP',
+  'MENU',
   -- Commands that open, continue or close a block. The scanner tracks open
   -- blocks and gives these classes only where they fit.
   'IF', -- {expr}
@@ -103,6 +105,12 @@ local CLASS_OVERRIDES = {
   FUNCTION = { 'function' },
   ENDFUNCTION = { 'endfunction' },
   AUGROUP = { 'augroup' },
+}
+
+-- Classes for families of commands, by Lua pattern on the name.
+local CLASS_PATTERNS = {
+  MAP = { '^%l?map$', '^%l?noremap$', '^%l?unmap$', 'abbrev' },
+  MENU = { '^%l?menu$', '^%l?noremenu$', '^%l?unmenu$', '^tl%l*menu$' },
 }
 
 -- Flags the scanner needs beyond the class.
@@ -169,6 +177,19 @@ for class, names in pairs(CLASS_OVERRIDES) do
     assert(by_name[name], 'override for unknown command: ' .. name)
     overrides[name] = class
   end
+end
+for class, patterns in pairs(CLASS_PATTERNS) do
+  local found = false
+  for _, cmd in ipairs(commands) do
+    for _, pattern in ipairs(patterns) do
+      if cmd.name:match(pattern) and cmd.name ~= 'emenu' then
+        assert(not overrides[cmd.name], 'two classes for command: ' .. cmd.name)
+        overrides[cmd.name] = class
+        found = true
+      end
+    end
+  end
+  assert(found, 'no commands for class: ' .. class)
 end
 local extra_flags = {}
 for flag, names in pairs(EXTRA_FLAGS) do
