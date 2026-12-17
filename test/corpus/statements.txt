@@ -4,22 +4,21 @@ Conditions
 
 if a == 1
 elseif !b
+endif
 while c < 2
+endwhile
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
-    (command_name)
+  (if_statement
     (binary_operation
       (identifier)
-      (integer_literal)))
-  (command
-    (command_name)
-    (unary_operation
-      (identifier)))
-  (command
-    (command_name)
+      (integer_literal))
+    (elseif_clause
+      (unary_operation
+        (identifier))))
+  (while_loop
     (binary_operation
       (identifier)
       (integer_literal))))
@@ -334,26 +333,26 @@ For
 ================================================================================
 
 for a in b
+endfor
 for [k, v] in items(d)
+endfor
 for c in "abc"
+endfor
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
-    (command_name)
+  (for_loop
     (identifier)
     (identifier))
-  (command
-    (command_name)
+  (for_loop
     (list
       (identifier)
       (identifier))
     (call_expression
       (identifier)
       (identifier)))
-  (command
-    (command_name)
+  (for_loop
     (identifier)
     (string_literal)))
 
@@ -362,21 +361,26 @@ Function
 ================================================================================
 
 function Foo()
+endfunction
 function! s:foo(a, b) abort
+endfunction
 function a#b#c(...) range
+endfunction
 function d.e(a, ...) dict closure
+endfunction
 function <SID>f(a = 1, b = [2])
+endfunction
+function g['h'].i()
+endfunction
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
-    (command_name)
+  (function_definition
     (function_declaration
       (identifier)
       (parameters)))
-  (command
-    (command_name)
+  (function_definition
     (bang)
     (function_declaration
       (scoped_identifier
@@ -385,14 +389,12 @@ function <SID>f(a = 1, b = [2])
       (parameters
         (identifier)
         (identifier))))
-  (command
-    (command_name)
+  (function_definition
     (function_declaration
       (identifier)
       (parameters
         (spread))))
-  (command
-    (command_name)
+  (function_definition
     (function_declaration
       (field_expression
         (identifier)
@@ -400,8 +402,7 @@ function <SID>f(a = 1, b = [2])
       (parameters
         (identifier)
         (spread))))
-  (command
-    (command_name)
+  (function_definition
     (function_declaration
       (scoped_identifier
         (scope)
@@ -413,7 +414,15 @@ function <SID>f(a = 1, b = [2])
         (default_parameter
           (identifier)
           (list
-            (integer_literal)))))))
+            (integer_literal))))))
+  (function_definition
+    (function_declaration
+      (field_expression
+        (index_expression
+          (identifier)
+          (string_literal))
+        (identifier))
+      (parameters))))
 
 ================================================================================
 Function listing
@@ -421,6 +430,7 @@ Function listing
 
 function
 function Foo
+function /^Foo
 
 --------------------------------------------------------------------------------
 
@@ -429,8 +439,10 @@ function Foo
     (command_name))
   (command
     (command_name)
-    (function_declaration
-      (identifier))))
+    (arguments))
+  (command
+    (command_name)
+    (arguments)))
 
 ================================================================================
 Comment after an expression
@@ -441,33 +453,34 @@ return " comment
 let a = "b" " comment "with" quotes
 call f() " comment
 function Foo() abort " comment
+endfunction " comment
+endif
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
-    (command_name)
-    (identifier))
-  (comment)
-  (command
-    (command_name))
-  (comment)
-  (let_statement
-    (command_name)
+  (if_statement
     (identifier)
-    (string_literal))
-  (comment)
-  (command
-    (command_name)
-    (call_expression
-      (identifier)))
-  (comment)
-  (command
-    (command_name)
-    (function_declaration
+    (comment)
+    (command
+      (command_name))
+    (comment)
+    (let_statement
+      (command_name)
       (identifier)
-      (parameters)))
-  (comment))
+      (string_literal))
+    (comment)
+    (command
+      (command_name)
+      (call_expression
+        (identifier)))
+    (comment)
+    (function_definition
+      (function_declaration
+        (identifier)
+        (parameters))
+      (comment))
+    (comment)))
 
 ================================================================================
 Bar after an expression
@@ -479,16 +492,13 @@ let a = b | let c = d
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
-    (command_name)
-    (identifier))
-  (command
-    (command_name)
-    (binary_operation
-      (identifier)
-      (identifier)))
-  (command
-    (command_name))
+  (if_statement
+    (identifier)
+    (command
+      (command_name)
+      (binary_operation
+        (identifier)
+        (identifier))))
   (let_statement
     (command_name)
     (identifier)

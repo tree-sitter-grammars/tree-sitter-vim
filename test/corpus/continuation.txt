@@ -71,12 +71,12 @@ Continuation starting with an operator
 if a
   \&& b
   \|| c
+endif
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
-    (command_name)
+  (if_statement
     (binary_operation
       (binary_operation
         (identifier)

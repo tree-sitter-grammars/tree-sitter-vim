@@ -9,13 +9,15 @@
 //
 // Invariants:
 //  - no token spans a line break (line continuations are extras in the grammar)
-//  - no zero-width tokens
+//  - no zero-width tokens, except for the implicit end of a block and of the
+//    last line, and the range of a command that is only a colon
 //  - `deserialize` with an empty buffer resets all state
 //  - only ASCII classification; input is never copied unbounded
 
 #include "tree_sitter/alloc.h"
 #include "tree_sitter/parser.h"
 
+#include <stddef.h>
 #include <string.h>
 
 #include "commands.h"
@@ -55,6 +57,8 @@ enum TokenType {
   INTERPOLATION_END,
   LAMBDA_OPEN,
   FIELD_DOT,
+  IMPLICIT_END,
+  LINE_END,
   ERROR_SENTINEL,
 };
 
@@ -71,6 +75,19 @@ enum SubstituteStage {
 // Interpolated strings can be nested through their `{expr}` parts.
 #define INTERPOLATION_MAX 4
 
+// Blocks nested deeper than this are parsed as plain commands.
+#define BLOCK_MAX 64
+
+enum BlockKind {
+  BLOCK_NONE,
+  BLOCK_IF,
+  BLOCK_WHILE,
+  BLOCK_FOR,
+  BLOCK_TRY,
+  BLOCK_FUNCTION,
+  BLOCK_AUGROUP,
+};
+
 typedef struct {
   uint8_t flags;         // CMD_FLAG_* of the current command
   bool pending_bang;     // the command name was just lexed and accepts `!`
@@ -84,11 +101,19 @@ typedef struct {
   uint8_t marker_len;    // 0: not in a heredoc
   uint32_t delimiter;    // current pattern delimiter
   uint32_t marker[MARKER_MAX];
+  // Open blocks. Everything above belongs to the current command.
+  uint8_t block_depth;
+  uint8_t block_overflow;  // open blocks beyond BLOCK_MAX, which are not tracked
+  bool ended;              // the last line of the file was ended
+  bool pending_end;        // a block was ended implicitly: the line it is on ends too
+  uint8_t blocks[BLOCK_MAX];
 } Scanner;
 
-#define STATE_SIZE (9 + INTERPOLATION_MAX + 4)
+#define STATE_SIZE (9 + INTERPOLATION_MAX + 4 + 4)
 
 static inline void reset(Scanner *s) { memset(s, 0, sizeof(*s)); }
+
+static inline void reset_command(Scanner *s) { memset(s, 0, offsetof(Scanner, block_depth)); }
 
 void *tree_sitter_vim_external_scanner_create(void) { return ts_calloc(1, sizeof(Scanner)); }
 
@@ -110,6 +135,12 @@ unsigned tree_sitter_vim_external_scanner_serialize(void *payload, char *buffer)
   buffer[n++] = (char)s->marker_len;
   memcpy(buffer + n, &s->delimiter, sizeof(uint32_t));
   n += (unsigned)sizeof(uint32_t);
+  buffer[n++] = (char)s->block_depth;
+  buffer[n++] = (char)s->block_overflow;
+  buffer[n++] = (char)s->ended;
+  buffer[n++] = (char)s->pending_end;
+  memcpy(buffer + n, s->blocks, s->block_depth);
+  n += s->block_depth;
   unsigned stored = s->marker_len < MARKER_MAX ? s->marker_len : MARKER_MAX;
   memcpy(buffer + n, s->marker, stored * sizeof(uint32_t));
   return n + stored * (unsigned)sizeof(uint32_t);
@@ -136,11 +167,18 @@ void tree_sitter_vim_external_scanner_deserialize(void *payload, const char *buf
   s->marker_len = (uint8_t)buffer[n++];
   memcpy(&s->delimiter, buffer + n, sizeof(uint32_t));
   n += (unsigned)sizeof(uint32_t);
+  s->block_depth = (uint8_t)buffer[n++];
+  s->block_overflow = (uint8_t)buffer[n++];
+  s->ended = buffer[n++] != 0;
+  s->pending_end = buffer[n++] != 0;
   unsigned stored = s->marker_len < MARKER_MAX ? s->marker_len : MARKER_MAX;
-  if (length != n + stored * sizeof(uint32_t) || s->interpolation_depth > INTERPOLATION_MAX) {
+  if (s->block_depth > BLOCK_MAX || length != n + s->block_depth + stored * sizeof(uint32_t) ||
+      s->interpolation_depth > INTERPOLATION_MAX) {
     reset(s);
     return;
   }
+  memcpy(s->blocks, buffer + n, s->block_depth);
+  n += s->block_depth;
   memcpy(s->marker, buffer + n, stored * sizeof(uint32_t));
 }
 
@@ -328,7 +366,7 @@ static bool is_delete_with_flag(const char *w, unsigned len) {
 }
 
 static void begin_command(Scanner *s, uint8_t flags) {
-  reset(s);
+  reset_command(s);
   s->flags = flags;
   s->pending_bang = (flags & CMD_FLAG_BANG) != 0;
 }
@@ -365,6 +403,150 @@ static void consume_vim9_definition(TSLexer *lexer) {
   }
 }
 
+// Blocks
+//
+// The scanner keeps a stack of the open blocks, so that a command like
+// `:endif` is only special where it closes something. Anywhere else it is an
+// ordinary command, and a missing one does not derail the rest of the file:
+// a block is ended implicitly by the end of an enclosing block or of the file.
+
+// The kind of block that a command opens, continues or closes.
+static uint8_t block_kind(uint8_t cls) {
+  switch (cls) {
+    case CLASS_IF:
+    case CLASS_ELSEIF:
+    case CLASS_ELSE:
+    case CLASS_ENDIF:
+      return BLOCK_IF;
+    case CLASS_WHILE:
+    case CLASS_ENDWHILE:
+      return BLOCK_WHILE;
+    case CLASS_FOR:
+    case CLASS_ENDFOR:
+      return BLOCK_FOR;
+    case CLASS_TRY:
+    case CLASS_CATCH:
+    case CLASS_FINALLY:
+    case CLASS_ENDTRY:
+      return BLOCK_TRY;
+    case CLASS_FUNCTION:
+    case CLASS_ENDFUNCTION:
+      return BLOCK_FUNCTION;
+    case CLASS_AUGROUP:
+    case CLASS_ENDAUGROUP:
+      return BLOCK_AUGROUP;
+    default:
+      return BLOCK_NONE;
+  }
+}
+
+// The class of a block command where it is not part of a block.
+static uint8_t plain_class(uint8_t cls) {
+  switch (cls) {
+    case CLASS_IF:
+    case CLASS_ELSEIF:
+    case CLASS_WHILE:
+      return CLASS_EXPR;
+    case CLASS_FOR:
+    case CLASS_CATCH:
+    case CLASS_FUNCTION:
+      return CLASS_LINE;
+    default:
+      return CLASS_BAR_COMMENT;
+  }
+}
+
+#define IMPLICIT_END_FOUND (-1)
+
+// Decides what a block command is here and marks the end of its name. Returns
+// its class, or `IMPLICIT_END_FOUND` if an open block has to end first; the
+// token is empty then.
+static int scan_block_command(Scanner *s, TSLexer *lexer, const bool *valid, uint8_t cls) {
+  bool opens = cls == CLASS_IF || cls == CLASS_WHILE || cls == CLASS_FOR || cls == CLASS_TRY ||
+               cls == CLASS_FUNCTION || cls == CLASS_AUGROUP;
+  bool marked = false;
+
+  if (cls == CLASS_FUNCTION) {
+    // Without a parameter list, `:function` lists functions.
+    lexer->mark_end(lexer);
+    marked = true;
+    while (!at_eol(lexer) && lexer->lookahead != '(') {
+      advance(lexer);
+    }
+    if (at_eol(lexer)) {
+      return CLASS_LINE;
+    }
+  } else if (cls == CLASS_AUGROUP) {
+    lexer->mark_end(lexer);
+    marked = true;
+    if (lexer->lookahead == '!') {
+      return CLASS_BAR_COMMENT;  // deletes the group
+    }
+    while (is_blank(lexer->lookahead)) {
+      advance(lexer);
+    }
+    static const char end[] = "end";
+    unsigned len = 0;
+    while (len < 3 && (lexer->lookahead | 0x20) == end[len]) {
+      len++;
+      advance(lexer);
+    }
+    if (len == 3 && !is_alnum(lexer->lookahead) && lexer->lookahead != '_') {
+      cls = CLASS_ENDAUGROUP;
+      opens = false;
+    }
+  }
+
+  if (opens) {
+    if (!marked) {
+      lexer->mark_end(lexer);
+    }
+    if (!valid[NAME_BASE + cls]) {
+      return plain_class(cls);
+    }
+    if (s->block_depth == BLOCK_MAX) {
+      if (s->block_overflow < UINT8_MAX) {
+        s->block_overflow++;
+      }
+      return plain_class(cls);
+    }
+    s->blocks[s->block_depth++] = block_kind(cls);
+    return cls;
+  }
+
+  bool closes = cls != CLASS_ELSEIF && cls != CLASS_ELSE && cls != CLASS_CATCH && cls != CLASS_FINALLY;
+  uint8_t kind = block_kind(cls);
+  unsigned open = s->block_depth;  // index of the innermost open block of this kind, plus one
+  while (open > 0 && s->blocks[open - 1] != kind) {
+    open--;
+  }
+
+  if (s->block_overflow > 0) {
+    if (closes) {
+      s->block_overflow--;
+    }
+  } else if (open == s->block_depth && open > 0) {
+    if (closes) {
+      s->block_depth--;
+    }
+    if (valid[NAME_BASE + cls]) {
+      if (!marked) {
+        lexer->mark_end(lexer);
+      }
+      return cls;
+    }
+  } else if (open > 0 && !marked && valid[IMPLICIT_END]) {
+    // Blocks inside the one that this command belongs to were not closed.
+    s->block_depth--;
+    s->pending_end = true;
+    return IMPLICIT_END_FOUND;
+  }
+  if (!marked) {
+    lexer->mark_end(lexer);
+  }
+  return plain_class(cls);
+}
+
 static bool scan_command_name(Scanner *s, TSLexer *lexer, const bool *valid) {
   int32_t c = lexer->lookahead;
 
@@ -395,6 +577,7 @@ static bool scan_command_name(Scanner *s, TSLexer *lexer, const bool *valid) {
   // Zero-padded so the quirk checks can look past the end of the word.
   char word[WORD_MAX + 8] = {0};
   unsigned len = 0;
+  lexer->mark_end(lexer);  // an implicit end of a block is an empty token
   while (is_alpha(lexer->lookahead) ||
          (len >= 2 && word[0] == 'p' && word[1] == 'y' && is_digit(lexer->lookahead))) {
     if (c == 'd') {
@@ -436,7 +619,7 @@ static bool scan_command_name(Scanner *s, TSLexer *lexer, const bool *valid) {
       // Not a command in Neovim: Vim9 functions are kept as one opaque node.
       lexer->mark_end(lexer);
       consume_vim9_definition(lexer);
-      reset(s);
+      reset_command(s);
       lexer->result_symbol = VIM9_DEFINITION;
       return true;
     } else if (is_one_letter_command(word)) {
@@ -444,8 +627,21 @@ static bool scan_command_name(Scanner *s, TSLexer *lexer, const bool *valid) {
     } else if (c == 'd' && is_delete_with_flag(word, len)) {
       cmd = find_command(word, len - 1);  // token ends before the flag
     } else {
-      lexer->mark_end(lexer);
       cmd = find_command(word, len);
+      if (cmd != NULL && block_kind(cmd->cls) != BLOCK_NONE) {
+        int result = scan_block_command(s, lexer, valid, cmd->cls);
+        if (result == IMPLICIT_END_FOUND) {
+          lexer->result_symbol = IMPLICIT_END;
+          return true;
+        }
+        if (!valid[NAME_BASE + result]) {
+          return false;
+        }
+        begin_command(s, cmd->flags);
+        lexer->result_symbol = (TSSymbol)(NAME_BASE + result);
+        return true;
+      }
+      lexer->mark_end(lexer);
     }
     if (cmd != NULL) {
       cls = cmd->cls;
@@ -794,6 +990,14 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
     return false;
   }
 
+  if (s->pending_end) {
+    s->pending_end = false;
+    if (valid[LINE_END]) {
+      lexer->result_symbol = LINE_END;
+      return true;
+    }
+  }
+
   if (valid[BANG] && s->pending_bang && lexer->lookahead == '!') {
     advance(lexer);
     s->pending_bang = false;
@@ -905,7 +1109,8 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
   }
 
   // Block contents are not Vimscript, so they come before anything else.
-  if (valid[HEREDOC_BODY] || valid[HEREDOC_END]) {
+  // At the end of the file there is nothing left of them; see below.
+  if ((valid[HEREDOC_BODY] || valid[HEREDOC_END]) && !lexer->eof(lexer)) {
     if (valid[HEREDOC_BODY]) {
       HeredocResult result = scan_heredoc_body(s, lexer);
       if (result == HEREDOC_FOUND_BODY) {
@@ -931,10 +1136,7 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
     lexer->result_symbol = HEREDOC_END;
     return true;
   }
-  if (valid[KEYMAP_BODY]) {
-    if (lexer->eof(lexer)) {
-      return false;
-    }
+  if (valid[KEYMAP_BODY] && !lexer->eof(lexer)) {
     while (!lexer->eof(lexer)) {
       advance(lexer);
     }
@@ -954,19 +1156,38 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
   }
   // A leading colon is ignored wherever a command can start.
   if (valid[NAME_BASE]) {
+    bool colon = false;
     while (lexer->lookahead == ':' || is_blank(lexer->lookahead)) {
+      colon = colon || lexer->lookahead == ':';
       lexer->advance(lexer, true);
     }
+    // A colon with nothing after it is an empty range, which does nothing.
+    if (colon && valid[RANGE] && (at_eol(lexer) || lexer->lookahead == '|' || lexer->lookahead == '"')) {
+      lexer->result_symbol = RANGE;
+      return true;
+    }
+  }
+  // The last line of the file ends there, with or without a line break.
+  if (valid[LINE_END] && !s->ended && lexer->eof(lexer)) {
+    s->ended = true;
+    lexer->result_symbol = LINE_END;
+    return true;
+  }
+  // So do the blocks that are still open.
+  if (valid[IMPLICIT_END] && lexer->eof(lexer)) {
+    if (s->block_depth > 0) {
+      s->block_depth--;
+    }
+    s->pending_end = true;
+    lexer->result_symbol = IMPLICIT_END;
+    return true;
   }
   if (at_eol(lexer)) {
     return false;
   }
   int32_t c = lexer->lookahead;
 
-  if (valid[PATTERN_OPEN]) {
-    if (!is_pattern_delimiter(c)) {
-      return false;
-    }
+  if (valid[PATTERN_OPEN] && is_pattern_delimiter(c)) {
     s->delimiter = (uint32_t)c;
     advance(lexer);
     lexer->result_symbol = PATTERN_OPEN;
@@ -1008,11 +1229,12 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
     bool is_trim = len == 4 && word[0] == 't' && word[1] == 'r' && word[2] == 'i' && word[3] == 'm';
     bool is_eval = len == 4 && word[0] == 'e' && word[1] == 'v' && word[2] == 'a' && word[3] == 'l';
     if (valid[HEREDOC_PARAMETER] && (is_trim || is_eval)) {
-      // A parameter only if something follows; otherwise it is the marker.
+      // `eval` is a parameter only if something follows; otherwise it is the
+      // marker. `:lua << trim` ends at a dot.
       while (is_blank(lexer->lookahead)) {
         advance(lexer);
       }
-      if (!at_eol(lexer)) {
+      if (is_trim || !at_eol(lexer)) {
         s->trim = s->trim || is_trim;
         lexer->result_symbol = HEREDOC_PARAMETER;
         return true;
@@ -1110,6 +1332,9 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
   }
 
   if (valid[ARG_LINE]) {
+    if (c == '|' && !s->arg_started && (s->flags & CMD_FLAG_BAR_FIRST)) {
+      return false;
+    }
     scan_raw(s, lexer, false, false);
     s->arg_started = true;
     lexer->result_symbol = ARG_LINE;

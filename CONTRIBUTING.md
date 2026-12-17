@@ -30,6 +30,13 @@ usually an argument token: add them to `CLASSES` in the generator, to
 `externals` in the [grammar] and to `enum TokenType` in the [scanner file]
 (all three in the same order).
 
+Blocks (`:if`, `:while`, `:for`, `:try`, `:function`, `:augroup`) are tracked
+by the scanner, which keeps a stack of the open ones. A command like `:endif`
+gets its own token only where it closes or continues the innermost block;
+anywhere else it is an ordinary command. A block that is never closed ends
+where an enclosing block is closed, or with the file. Unbalanced code therefore
+does not produce errors.
+
 ## Measuring
 
 `scripts/metrics.js` parses a directory of Vim scripts and reports errors,

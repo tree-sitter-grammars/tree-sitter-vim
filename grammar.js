@@ -36,8 +36,6 @@ export default grammar({
     $._name_expr,
     $._name_expr_list,
     $._name_let,
-    $._name_for,
-    $._name_function,
     $._name_substitute,
     $._name_do,
     $._name_global,
@@ -46,6 +44,22 @@ export default grammar({
     $._name_script,
     $._name_keymap,
     $._name_text,
+    $._name_if,
+    $._name_elseif,
+    $._name_else,
+    $._name_endif,
+    $._name_while,
+    $._name_endwhile,
+    $._name_for,
+    $._name_endfor,
+    $._name_try,
+    $._name_catch,
+    $._name_finally,
+    $._name_endtry,
+    $._name_function,
+    $._name_endfunction,
+    $._name_augroup,
+    $._name_endaugroup,
     $._name_user,
     $._name_unknown,
     // Arguments
@@ -77,6 +91,8 @@ export default grammar({
     $._interpolation_end,
     $._lambda_open,
     $._field_dot,
+    $._implicit_end,
+    $._line_end,
     $._error_sentinel,
   ],
 
@@ -84,7 +100,7 @@ export default grammar({
 
   rules: {
     script_file: ($) =>
-      seq(repeat(seq(optional($._line), $._newline)), optional($._line)),
+      repeat(choice(seq($._statement, $._end), $._end, seq($.shebang, $._end))),
 
     _newline: (_) => /\n/,
 
@@ -95,10 +111,18 @@ export default grammar({
     _line_continuation: (_) => /\n[ \t]*\\/,
     line_continuation_comment: (_) => /\n[ \t]*"\\ [^\n]*/,
 
-    _line: ($) =>
-      choice(seq($._commands, optional($.comment)), $.comment, $.shebang),
+    // What ends a statement: the end of the line, or a bar. The scanner ends
+    // the last line of a file that has no line break, and a block that it
+    // ended implicitly.
+    _end: ($) => choice(seq(optional($.comment), choice($._newline, $._line_end)), "|"),
+
+    // The statements of a block or of a clause. They start on a new line or
+    // after a bar, so the command before them is always ended.
+    _body: ($) => seq($._end, repeat($._block_item)),
+    _block_item: ($) => choice(seq(field("body", $._statement), $._end), $._end),
 
     // :h :bar
+    // The commands that a command like `:windo` takes as its arguments.
     _commands: ($) =>
       prec.right(seq(choice($._statement, $._next), repeat($._next))),
     _next: ($) => prec.right(seq("|", optional($._statement))),
@@ -111,6 +135,100 @@ export default grammar({
         $.unknown_command,
         $.range_statement,
         $.vim9_definition,
+        $.if_statement,
+        $.while_loop,
+        $.for_loop,
+        $.try_statement,
+        $.function_definition,
+        $.augroup_statement,
+      ),
+
+    // Blocks
+    //
+    // The scanner knows which blocks are open. It ends a block that was not
+    // closed where an enclosing block or the file ends, and makes `:endif` and
+    // the like ordinary commands where there is nothing for them to close.
+
+    // :h :if
+    if_statement: ($) =>
+      seq(
+        keyword($, $._name_if, "if"),
+        optional(field("condition", $._expression)),
+        $._body,
+        repeat(choice($.elseif_clause, $.else_clause)),
+        choice(alias($._name_endif, "endif"), $._implicit_end),
+      ),
+    elseif_clause: ($) =>
+      seq(
+        alias($._name_elseif, "elseif"),
+        optional(field("condition", $._expression)),
+        $._body,
+      ),
+    else_clause: ($) => seq(alias($._name_else, "else"), $._body),
+
+    // :h :while
+    while_loop: ($) =>
+      seq(
+        keyword($, $._name_while, "while"),
+        optional(field("condition", $._expression)),
+        $._body,
+        choice(alias($._name_endwhile, "endwhile"), $._implicit_end),
+      ),
+
+    // :h :for
+    for_loop: ($) =>
+      seq(
+        keyword($, $._name_for, "for"),
+        optional(
+          seq(field("variable", $._expression), "in", field("iterable", $._expression)),
+        ),
+        $._body,
+        choice(alias($._name_endfor, "endfor"), $._implicit_end),
+      ),
+
+    // :h :try
+    try_statement: ($) =>
+      seq(
+        keyword($, $._name_try, "try"),
+        $._body,
+        repeat(choice($.catch_clause, $.finally_clause)),
+        choice(alias($._name_endtry, "endtry"), $._implicit_end),
+      ),
+    catch_clause: ($) =>
+      seq(
+        alias($._name_catch, "catch"),
+        optional(seq($._pattern_open, optional($.pattern), optional($._pattern_close))),
+        $._body,
+      ),
+    finally_clause: ($) => seq(alias($._name_finally, "finally"), $._body),
+
+    // :h :function
+    // Without a parameter list, `:function` lists functions and is a `command`.
+    function_definition: ($) =>
+      seq(
+        keyword($, $._name_function, "function"),
+        optional($.bang),
+        optional(
+          seq($.function_declaration, repeat(choice("range", "abort", "dict", "closure"))),
+        ),
+        $._body,
+        choice(
+          // Anything after `:endfunction` is ignored.
+          seq(alias($._name_endfunction, "endfunction"), optional(args($, $._arg_bar_comment))),
+          $._implicit_end,
+        ),
+      ),
+
+    // :h :augroup
+    augroup_statement: ($) =>
+      seq(
+        keyword($, $._name_augroup, "augroup"),
+        optional(field("name", alias($._arg_bar_comment, $.augroup_name))),
+        $._body,
+        choice(
+          seq(alias($._name_endaugroup, "augroup"), alias($._arg_bar_comment, "END")),
+          $._implicit_end,
+        ),
       ),
 
     // :h :command-modifiers
@@ -134,22 +252,6 @@ export default grammar({
         command($, $._name_line, args($, $._arg_line)),
         command($, $._name_expr, $._expression),
         command($, $._name_expr_list, $._expressions),
-        // :h :for
-        command(
-          $,
-          $._name_for,
-          seq(
-            field("variable", $._expression),
-            "in",
-            field("iterable", $._expression),
-          ),
-        ),
-        // :h :function
-        command(
-          $,
-          $._name_function,
-          seq($.function_declaration, repeat(choice("range", "abort", "dict", "closure"))),
-        ),
         command($, $._name_substitute, args($, $._arg_substitute)),
         // :h :lua-heredoc, :h script-here
         command($, $._name_script, choice(args($, $._arg_line), $.heredoc)),
@@ -218,16 +320,26 @@ export default grammar({
     pattern: ($) => repeat1($._pattern),
 
     function_declaration: ($) =>
-      seq(
-        field("name", choice($._identifier, alias($._function_field, $.field_expression))),
-        optional(field("parameters", $.parameters)),
+      seq(field("name", $._function_name), optional(field("parameters", $.parameters))),
+    // A plain name, `dict.name` or `dict['name']`
+    _function_name: ($) =>
+      choice(
+        $._identifier,
+        alias($._function_field, $.field_expression),
+        alias($._function_index, $.index_expression),
       ),
-    // `dict.name` as the name of a function
     _function_field: ($) =>
       seq(
-        field("value", choice($._identifier, alias($._function_field, $.field_expression))),
+        field("value", $._function_name),
         $._field_dot,
         field("field", alias($._immediate_name, $.identifier)),
+      ),
+    _function_index: ($) =>
+      seq(
+        field("value", $._function_name),
+        $._immediate_bracket,
+        field("index", $._expression),
+        "]",
       ),
     parameters: ($) =>
       seq(
@@ -507,6 +619,17 @@ function call_arguments($) {
 
 function commaSep1(rule) {
   return seq(rule, repeat(seq(",", rule)));
+}
+
+// The command that opens a block. Its name, like those of the commands that
+// continue or close the block, is an anonymous node named after the command,
+// however the command was abbreviated.
+function keyword($, name_token, name) {
+  return seq(
+    optional($._modifiers),
+    optional(field("range", $.range)),
+    alias(name_token, name),
+  );
 }
 
 function command($, name_token, arguments_rule) {

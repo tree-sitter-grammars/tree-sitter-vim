@@ -29,14 +29,11 @@ sy on
   (command
     (command_name)
     (arguments))
-  (command
-    (command_name)
+  (function_definition
     (bang)
     (function_declaration
       (identifier)
       (parameters)))
-  (command
-    (command_name))
   (command
     (command_name)
     (arguments)))
@@ -69,7 +66,7 @@ Bang needs to follow directly
 ================================================================================
 
 w !sort
-if !x
+return !x
 
 --------------------------------------------------------------------------------
 

@@ -168,18 +168,26 @@ let y =<< trim END
 Marker named like a parameter
 ================================================================================
 
-let x =<< trim
+lua << eval
 text
-trim
+eval
+lua << trim
+  text
+  .
 
 --------------------------------------------------------------------------------
 
 (script_file
-  (let_statement
+  (command
     (command_name)
-    (identifier)
     (heredoc
       (marker_definition)
+      (body)
+      (endmarker)))
+  (command
+    (command_name)
+    (heredoc
+      (parameter)
       (body)
       (endmarker))))
 
@@ -196,21 +204,18 @@ endfunction
 --------------------------------------------------------------------------------
 
 (script_file
-  (command
-    (command_name)
+  (function_definition
     (function_declaration
       (identifier)
-      (parameters)))
-  (let_statement
-    (command_name)
-    (identifier)
-    (heredoc
-      (parameter)
-      (marker_definition)
-      (body)
-      (endmarker)))
-  (command
-    (command_name)))
+      (parameters))
+    (let_statement
+      (command_name)
+      (identifier)
+      (heredoc
+        (parameter)
+        (marker_definition)
+        (body)
+        (endmarker)))))
 
 ================================================================================
 Runs to the end of the file
