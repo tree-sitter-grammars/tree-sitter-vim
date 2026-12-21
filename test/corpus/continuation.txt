@@ -121,7 +121,8 @@ g/a
 (script_file
   (command
     (command_name)
-    (arguments))
+    (pattern)
+    (replacement))
   (command
     (command_name))
   (command

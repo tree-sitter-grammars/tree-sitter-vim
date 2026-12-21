@@ -127,6 +127,7 @@ local FLAGS = {
   { 'SHELL', 16 }, -- arguments starting with `!` are a shell command up to the end of the line
   { 'SHELL_BANG', 32 }, -- so are all arguments after a bang (`:r!cmd`)
   { 'ANY_DELIMITER', 64 }, -- patterns can be delimited by any character
+  { 'NO_PATTERN', 128 }, -- there are only flags: `:&&`, `:~&`
 }
 -- Commands that get the flags Neovim's table does not have.
 local EXTRA_FLAGS = {
@@ -135,6 +136,7 @@ local EXTRA_FLAGS = {
   SHELL = { 'read', 'write' },
   SHELL_BANG = { 'read' },
   ANY_DELIMITER = { 'syntax' },
+  NO_PATTERN = { '&', '~' },
 }
 
 -- `EX_*` flags from src/nvim/ex_cmds_defs.h; ex_cmds.lua does not export them all.
