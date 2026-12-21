@@ -68,6 +68,10 @@ enum TokenType {
   AU_GROUP,
   AU_EVENT,
   AU_OPTION,
+  SET_EXPRESSION,
+  SET_EVAL,
+  SET_TEXT,
+  SET_INTERPOLATION_OPEN,
   ERROR_SENTINEL,
 };
 
@@ -1192,6 +1196,95 @@ static bool is_pattern_delimiter(int32_t c) {
   return c != 0 && !is_alnum(c) && !is_blank(c) && c != '\n' && c != '\\' && c != '"' && c != '|';
 }
 
+// Values of options, see `do_set()`.
+
+static inline bool at_value_end(TSLexer *lexer) {
+  return at_eol(lexer) || is_blank(lexer->lookahead) || lexer->lookahead == '|' || lexer->lookahead == '"';
+}
+
+// Whether the text up to the end of the value, or to the closing brace of an
+// `%{expr}` item, can be parsed as an expression: strings are closed, and there
+// are no escapes, which would have to be removed first. Only looks ahead.
+static bool scan_set_expression(TSLexer *lexer, bool item) {
+  bool found = false;
+  bool string = false;
+  while (!at_value_end(lexer)) {
+    int32_t c = lexer->lookahead;
+    if (item && c == '}') {
+      return found && !string;  // Vim ends the item here even in a string
+    }
+    if ((c == '\\' && (item || !string)) || (item && c == '{')) {
+      return false;
+    }
+    found = found || c != '%';  // `%{%%}` is empty
+    string = string != (c == '\'');
+    advance(lexer);
+  }
+  if (item || !found || string || lexer->lookahead == '|' || lexer->lookahead == '"') {
+    return false;
+  }
+  // The next option must not look like an operator: `is` or `<F1>`.
+  while (is_blank(lexer->lookahead)) {
+    advance(lexer);
+  }
+  if (lexer->lookahead == 'i') {
+    advance(lexer);
+    if (lexer->lookahead != 's') {
+      return true;
+    }
+    advance(lexer);
+    return is_alnum(lexer->lookahead) || lexer->lookahead == '_';
+  }
+  return lexer->lookahead != '<';
+}
+
+// The value of an option like 'statusline': text, or the start of an expression
+// that can be parsed. Not called at the end of the value.
+static bool scan_set_format(TSLexer *lexer, const bool *valid) {
+  for (bool start = true; !at_value_end(lexer); start = false) {
+    lexer->mark_end(lexer);
+    int32_t c = lexer->lookahead;
+    advance(lexer);
+    if (c == '\\' && !at_eol(lexer)) {
+      advance(lexer);
+    }
+    if (c != '%') {
+      continue;
+    }
+    if (lexer->lookahead == '%') {
+      advance(lexer);
+      continue;
+    }
+    if (start && valid[SET_EVAL] && lexer->lookahead == '!') {
+      advance(lexer);
+      lexer->mark_end(lexer);
+      lexer->result_symbol = SET_EVAL;
+      return scan_set_expression(lexer, false);
+    }
+    // The item can have a width: `%-10.20{expr}`
+    while (is_digit(lexer->lookahead) || lexer->lookahead == '-' || lexer->lookahead == '.') {
+      advance(lexer);
+    }
+    if (lexer->lookahead != '{') {
+      continue;
+    }
+    advance(lexer);
+    if (lexer->lookahead == '%') {
+      advance(lexer);
+    }
+    if (start) {
+      lexer->mark_end(lexer);
+    }
+    if (scan_set_expression(lexer, true)) {
+      lexer->result_symbol = start ? SET_INTERPOLATION_OPEN : SET_TEXT;
+      return true;
+    }
+  }
+  lexer->mark_end(lexer);
+  lexer->result_symbol = SET_TEXT;
+  return true;
+}
+
 bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid) {
   Scanner *s = (Scanner *)payload;
 
@@ -1220,6 +1313,14 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
   s->pending_bang = false;
 
   // Tokens for which blanks matter come first.
+  if (valid[SET_TEXT] && !at_value_end(lexer)) {
+    return scan_set_format(lexer, valid);
+  }
+  if (valid[SET_EXPRESSION] && !at_value_end(lexer)) {
+    lexer->mark_end(lexer);
+    lexer->result_symbol = SET_EXPRESSION;
+    return scan_set_expression(lexer, false);
+  }
   if (valid[FIELD_DOT] && lexer->lookahead == '.') {
     // `dict.key`, as opposed to concatenation, has no blanks around the dot.
     advance(lexer);
