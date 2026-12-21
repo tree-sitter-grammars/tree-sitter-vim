@@ -4,12 +4,14 @@ on:
   push:
     branches: [master]
     paths:
+      - grammar.js
       - src/scanner.c
-      - src/keywords.h
+      - src/commands.h
   pull_request:
     paths:
+      - grammar.js
       - src/scanner.c
-      - src/keywords.h
+      - src/commands.h
 
 jobs:
   fuzz:
