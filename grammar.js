@@ -130,6 +130,7 @@ export default grammar({
     $._syntax_pattern,
     $._syntax_groups,
     $._syntax_sync,
+    $._set_suffix,
   ],
 
   rules: {
