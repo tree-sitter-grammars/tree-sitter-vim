@@ -21,6 +21,7 @@ function! s:Foo(arg, ...) abort
 
 echo list->map({_, v -> v * 2}) &sw $HOME @a
 "          ^^^ @function.method.call
+"              ^ @punctuation.bracket
 "               ^ @variable.parameter
 "                  ^ @variable.parameter
 "        ^^ @punctuation.delimiter
