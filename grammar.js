@@ -939,7 +939,7 @@ export default grammar({
     // The scanner looks ahead for the arrow to tell this from a dictionary.
     lambda_expression: ($) =>
       seq(
-        $._lambda_open,
+        alias($._lambda_open, "{"),
         optional(commaSep1(choice($.identifier, $.spread))),
         "->",
         $._expression,
