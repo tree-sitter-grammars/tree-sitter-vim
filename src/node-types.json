@@ -1013,6 +1013,10 @@
           "named": true
         },
         {
+          "type": "flags",
+          "named": true
+        },
+        {
           "type": "float_literal",
           "named": true
         },
@@ -1102,6 +1106,10 @@
         },
         {
           "type": "register",
+          "named": true
+        },
+        {
+          "type": "replacement",
           "named": true
         },
         {
@@ -2196,6 +2204,11 @@
         }
       ]
     }
+  },
+  {
+    "type": "flags",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "for_loop",
@@ -4619,6 +4632,11 @@
         }
       ]
     }
+  },
+  {
+    "type": "replacement",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "scope_dict",

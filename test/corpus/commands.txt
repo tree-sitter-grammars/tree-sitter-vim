@@ -136,7 +136,7 @@ sgi
     (arguments))
   (command
     (command_name)
-    (arguments)))
+    (flags)))
 
 ================================================================================
 Delete with print flag
@@ -183,7 +183,7 @@ Symbol commands
     (arguments))
   (command
     (command_name)
-    (arguments))
+    (flags))
   (command
     (command_name)
     (arguments))

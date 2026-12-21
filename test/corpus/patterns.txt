@@ -22,7 +22,8 @@ g//d
     (pattern)
     (command
       (command_name)
-      (arguments))
+      (pattern)
+      (replacement))
     (command
       (command_name)
       (integer_literal)))
@@ -85,34 +86,194 @@ s g 3
 (script_file
   (command
     (command_name)
-    (arguments))
+    (pattern)
+    (replacement)
+    (flags))
   (command
     (range)
     (command_name)
-    (arguments))
+    (pattern)
+    (replacement)
+    (flags))
   (command
     (command_name)
     (integer_literal))
   (command
     (command_name)
-    (arguments))
+    (pattern)
+    (replacement))
   (comment)
   (command
     (command_name)
-    (arguments))
+    (pattern)
+    (replacement))
   (command
     (command_name))
   (command
     (command_name)
-    (arguments))
+    (pattern)
+    (replacement))
   (command
     (command_name)
-    (arguments))
+    (flags))
   (command
     (command_name)
-    (arguments))
+    (flags))
   (command
     (command_name)))
+
+================================================================================
+Substitute with omitted parts
+================================================================================
+
+s
+s/
+s/a
+s//b/
+s///g
+%s/\s\+$//e
+s//\=submatch(0) . 'x'/g " comment
+g/a/s//b/g | d
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name))
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (pattern))
+  (command
+    (command_name)
+    (replacement))
+  (command
+    (command_name)
+    (flags))
+  (command
+    (range)
+    (command_name)
+    (pattern)
+    (flags))
+  (command
+    (command_name)
+    (replacement)
+    (flags))
+  (comment)
+  (command
+    (command_name)
+    (pattern)
+    (command
+      (command_name)
+      (replacement)
+      (flags))
+    (command
+      (command_name))))
+
+================================================================================
+Substitute keeps blanks, bars and escaped delimiters
+================================================================================
+
+s/a/  b  /e
+s/a/x|y/ | echo 1
+s/a\/b/c\/d/
+s/[/]/]/
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (pattern)
+    (replacement)
+    (flags))
+  (command
+    (command_name)
+    (pattern)
+    (replacement))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (pattern)
+    (replacement))
+  (command
+    (command_name)
+    (pattern)
+    (replacement)))
+
+================================================================================
+Substitute with the last search pattern
+================================================================================
+
+s\/white/
+s\?amber?g
+s\&green&
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (replacement))
+  (command
+    (command_name)
+    (replacement)
+    (flags))
+  (command
+    (command_name)
+    (replacement)))
+
+================================================================================
+Substitute or repeat with a delimiter that is a flag
+================================================================================
+
+s&a&b&&
+&&g
+~&
+~ n
+& " comment
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (pattern)
+    (replacement)
+    (flags))
+  (command
+    (command_name)
+    (flags))
+  (command
+    (command_name)
+    (flags))
+  (command
+    (command_name)
+    (flags))
+  (command
+    (command_name))
+  (comment))
+
+================================================================================
+Substitute on several lines
+================================================================================
+
+s/a
+  \b/c
+  \d/g
+  \ 3
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (pattern)
+    (replacement)
+    (flags)))
 
 ================================================================================
 Vimgrep pattern may contain a bar

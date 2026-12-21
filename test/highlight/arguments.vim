@@ -40,6 +40,13 @@ set stl=%f%{Foo()}%m tal=%!Bar()
 "                        ^^ @punctuation.special
 "                          ^^^ @function.call
 
+%s/foo\(\d\+\)/bar\1/ge
+" <- @constant
+"^ @keyword
+"  ^^^^^^^^^^ @string.regexp
+"             ^^^^^ @string
+"                   ^^ @character.special
+
 syn keyword cType int contained nextgroup=cFoo,@cBar
 " <- @keyword
 "   ^^^^^^^ @keyword

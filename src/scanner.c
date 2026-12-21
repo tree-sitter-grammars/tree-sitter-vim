@@ -37,11 +37,12 @@ enum TokenType {
   ARG_BAR_COMMENT,
   ARG_BAR,
   ARG_LINE,
-  ARG_SUBSTITUTE,
   ARG_USER,
   PATTERN_OPEN,
   PATTERN,
   PATTERN_CLOSE,
+  PATTERN_SEPARATOR,
+  REPLACEMENT,
   FILTER_PATTERN,
   VIM9_DEFINITION,
   HEREDOC_OPEN,
@@ -83,13 +84,6 @@ static inline uint64_t hash_char(uint64_t hash, int32_t c) {
   return (hash ^ (uint32_t)c) * FNV_PRIME;
 }
 
-enum SubstituteStage {
-  SUB_START,
-  SUB_PATTERN,
-  SUB_REPLACEMENT,
-  SUB_FLAGS,
-};
-
 // Interpolated strings can be nested through their `{expr}` parts.
 #define INTERPOLATION_MAX 4
 
@@ -114,7 +108,6 @@ typedef struct {
   bool shell;            // arguments are a shell command
   bool no_comment;       // a `"` in the arguments does not start a comment
   bool trim;             // the heredoc end marker may be indented
-  uint8_t sub_stage;     // progress through `:s` arguments
   uint8_t quote;         // delimiter of a string continued on the next line
   uint8_t interpolation_depth;
   uint8_t interpolation[INTERPOLATION_MAX];  // delimiters of open interpolated strings
@@ -153,11 +146,11 @@ enum {
 };
 
 #define STATE_SIZE 3
-#define STATE_EXTRA_SIZE 16
+#define STATE_EXTRA_SIZE 15
 
 unsigned tree_sitter_vim_external_scanner_serialize(void *payload, char *buffer) {
   const Scanner *s = (const Scanner *)payload;
-  bool extra = s->sub_stage != 0 || s->quote != 0 || s->interpolation_depth != 0 ||
+  bool extra = s->quote != 0 || s->interpolation_depth != 0 ||
                s->block_overflow != 0 || s->marker_hash != 0 || s->delimiter != 0;
   unsigned n = 0;
   buffer[n++] = (char)((s->pending_bang ? STATE_PENDING_BANG : 0) | (s->arg_started ? STATE_ARG_STARTED : 0) |
@@ -179,7 +172,6 @@ unsigned tree_sitter_vim_external_scanner_serialize(void *payload, char *buffer)
       interpolation |= (uint8_t)(8 << i);
     }
   }
-  buffer[n++] = (char)s->sub_stage;
   buffer[n++] = (char)s->quote;
   buffer[n++] = (char)interpolation;
   buffer[n++] = (char)s->block_overflow;
@@ -225,17 +217,16 @@ void tree_sitter_vim_external_scanner_deserialize(void *payload, const char *buf
     reset(s);
     return;
   }
-  uint8_t interpolation = (uint8_t)buffer[n + 2];
+  uint8_t interpolation = (uint8_t)buffer[n + 1];
   if ((interpolation & 7) > INTERPOLATION_MAX) {
     reset(s);
     return;
   }
-  s->sub_stage = (uint8_t)buffer[n];
-  s->quote = (uint8_t)buffer[n + 1];
+  s->quote = (uint8_t)buffer[n];
   s->interpolation_depth = interpolation & 7;
-  s->block_overflow = (uint8_t)buffer[n + 3];
-  memcpy(&s->delimiter, buffer + n + 4, sizeof(uint32_t));
-  memcpy(&s->marker_hash, buffer + n + 8, sizeof(uint64_t));
+  s->block_overflow = (uint8_t)buffer[n + 2];
+  memcpy(&s->delimiter, buffer + n + 3, sizeof(uint32_t));
+  memcpy(&s->marker_hash, buffer + n + 7, sizeof(uint64_t));
   for (unsigned i = 0; i < s->interpolation_depth; i++) {
     s->interpolation[i] = (interpolation & (8 << i)) ? '"' : '\'';
   }
@@ -676,9 +667,6 @@ static bool scan_command_name(Scanner *s, TSLexer *lexer, const bool *valid) {
       return false;
     }
     begin_command(s, cmd->flags & (uint8_t)~CMD_FLAG_BANG);
-    if (cmd->cls == CLASS_SUBSTITUTE) {
-      s->sub_stage = SUB_FLAGS;  // `:&&`, `:~&`: no pattern
-    }
     lexer->result_symbol = (TSSymbol)(NAME_BASE + cmd->cls);
     return true;
   }
@@ -961,52 +949,6 @@ static ArgumentsResult scan_user_arguments(TSLexer *lexer) {
     lexer->mark_end(lexer);
   }
   return found ? ARGS_FOUND : ARGS_NONE;
-}
-
-// `:s{delim}pattern{delim}replacement{delim}flags`
-// The caller guarantees that the lookahead is part of the arguments.
-static void scan_substitute(Scanner *s, TSLexer *lexer) {
-  if (s->sub_stage == SUB_START) {
-    int32_t c = lexer->lookahead;
-    if (is_alnum(c) || c == '\\' || c == '"' || c == '|') {
-      s->sub_stage = SUB_FLAGS;  // `:s g 3`
-    } else {
-      s->delimiter = (uint32_t)c;
-      s->sub_stage = SUB_PATTERN;
-      advance(lexer);
-      lexer->mark_end(lexer);
-    }
-  }
-  bool pending = false;  // characters after the marked end belong to the token
-  while (s->sub_stage == SUB_PATTERN || s->sub_stage == SUB_REPLACEMENT) {
-    if (at_eol(lexer)) {
-      break;
-    }
-    int32_t c = lexer->lookahead;
-    if (!is_blank(c)) {
-      pending = true;
-    } else if (pending) {
-      lexer->mark_end(lexer);
-      pending = false;
-    }
-    if (c == '\\') {
-      consume_escape(lexer);
-    } else if ((uint32_t)c == s->delimiter) {
-      advance(lexer);
-      s->sub_stage++;
-    } else if (c == '[' && s->sub_stage == SUB_PATTERN) {
-      consume_collection(lexer);
-    } else {
-      advance(lexer);
-    }
-  }
-  if (pending) {
-    lexer->mark_end(lexer);
-  }
-  if (s->sub_stage == SUB_PATTERN || s->sub_stage == SUB_REPLACEMENT) {
-    return;  // continued on the next line
-  }
-  scan_raw(s, lexer, true, true);
 }
 
 // The body of a delimited pattern, up to the delimiter or the end of the line.
@@ -1398,12 +1340,17 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
     return found && valid[INTERPOLATION_CONTENT];
   }
 
-  // Pattern bodies start right after the delimiter, blanks included.
-  if (valid[PATTERN] || valid[PATTERN_CLOSE]) {
+  // Patterns and replacements start right after the delimiter, blanks included.
+  if (valid[PATTERN] || valid[PATTERN_CLOSE] || valid[REPLACEMENT]) {
     if (at_eol(lexer)) {
       return false;
     }
     if ((uint32_t)lexer->lookahead == s->delimiter) {
+      if (valid[PATTERN_SEPARATOR]) {
+        advance(lexer);
+        lexer->result_symbol = PATTERN_SEPARATOR;
+        return true;
+      }
       if (!valid[PATTERN_CLOSE]) {
         return false;
       }
@@ -1414,6 +1361,18 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
     }
     if (valid[PATTERN] && scan_pattern(s, lexer)) {
       lexer->result_symbol = PATTERN;
+      return true;
+    }
+    if (valid[REPLACEMENT]) {
+      // No collections here: the first unescaped delimiter ends it.
+      while (!at_eol(lexer) && (uint32_t)lexer->lookahead != s->delimiter) {
+        if (lexer->lookahead == '\\') {
+          consume_escape(lexer);
+        } else {
+          advance(lexer);
+        }
+      }
+      lexer->result_symbol = REPLACEMENT;
       return true;
     }
     return false;
@@ -1544,11 +1503,23 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
     return true;
   }
 
-  if (valid[PATTERN_OPEN] &&
+  if (valid[PATTERN_OPEN] && !(s->flags & CMD_FLAG_NO_PATTERN) &&
       (is_pattern_delimiter(c) || ((s->flags & CMD_FLAG_ANY_DELIMITER) && !is_alnum(c)))) {
     s->delimiter = (uint32_t)c;
     advance(lexer);
     lexer->result_symbol = PATTERN_OPEN;
+    return true;
+  }
+  if (valid[PATTERN_SEPARATOR] && c == '\\') {
+    // `:s\/replacement/` uses the last search pattern.
+    advance(lexer);
+    c = lexer->lookahead;
+    if (c != '/' && c != '?' && c != '&') {
+      return false;
+    }
+    s->delimiter = (uint32_t)c;
+    advance(lexer);
+    lexer->result_symbol = PATTERN_SEPARATOR;
     return true;
   }
 
@@ -1702,20 +1673,15 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
     return true;
   }
 
-  if (valid[ARG_BAR] || valid[ARG_BAR_COMMENT] || valid[ARG_SUBSTITUTE]) {
+  if (valid[ARG_BAR] || valid[ARG_BAR_COMMENT]) {
     bool comment = !valid[ARG_BAR];
     bool is_register = !s->arg_started && (s->flags & CMD_FLAG_REGISTER) && c == '"';
     if (c == '|' && !s->shell) {
       return false;
     }
     if (s->shell || !(comment && c == '"' && !is_register)) {
-      if (valid[ARG_SUBSTITUTE]) {
-        scan_substitute(s, lexer);
-        lexer->result_symbol = ARG_SUBSTITUTE;
-      } else {
-        scan_raw(s, lexer, true, comment);
-        lexer->result_symbol = comment ? ARG_BAR_COMMENT : ARG_BAR;
-      }
+      scan_raw(s, lexer, true, comment);
+      lexer->result_symbol = comment ? ARG_BAR_COMMENT : ARG_BAR;
       s->arg_started = true;
       return true;
     }

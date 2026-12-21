@@ -305,6 +305,10 @@
 
 (pattern) @string.regexp
 
+(replacement) @string
+
+(flags) @character.special
+
 ; Literals
 [
   (string_literal)

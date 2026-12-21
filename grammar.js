@@ -76,11 +76,12 @@ export default grammar({
     $._arg_bar_comment,
     $._arg_bar,
     $._arg_line,
-    $._arg_substitute,
     $._arg_user,
     $._pattern_open,
     $._pattern,
     $._pattern_close,
+    $._pattern_separator,
+    $._replacement,
     $._filter_pattern,
     $.vim9_definition,
     $._heredoc_open,
@@ -298,7 +299,8 @@ export default grammar({
         command($, $._name_line, args($, $._arg_line)),
         command($, $._name_expr, $._expression),
         command($, $._name_expr_list, $._expressions),
-        command($, $._name_substitute, args($, $._arg_substitute)),
+        // :h :substitute
+        command($, $._name_substitute, $._substitute_arguments),
         // :h :lua-heredoc, :h script-here
         command($, $._name_script, choice(args($, $._arg_line), $.heredoc)),
         // :h :loadkeymap
@@ -717,15 +719,29 @@ export default grammar({
         ),
       ),
 
+    // Hidden rules, which keep the many forms of a command from multiplying these.
+    _substitute_arguments: ($) =>
+      choice(
+        seq($._pattern_open, optional(pattern($)), optional($._substitution)),
+        $._substitution, // `:s\/replacement/`
+        flags($),
+      ),
+    _substitution: ($) =>
+      seq(
+        $._pattern_separator,
+        optional(oneOrSeveral($, $._replacement, $.replacement)),
+        optional(seq($._pattern_close, optional(flags($)))),
+      ),
+
     // Arguments, patterns and ranges in more than one token, see `args()`.
     ...Object.fromEntries(
       [
         "_arg_bar_comment",
         "_arg_bar",
         "_arg_line",
-        "_arg_substitute",
         "_arg_user",
         "_pattern",
+        "_replacement",
         "_range",
       ].map(
         (name) => ["_several" + name, ($) => seq($[name], repeat1($[name]))],
@@ -1122,6 +1138,11 @@ function setOperator(...operators) {
 
 function args($, token) {
   return field("arguments", oneOrSeveral($, token, $.arguments));
+}
+
+// :h :s_flags, with the count
+function flags($) {
+  return oneOrSeveral($, $._arg_bar_comment, $.flags);
 }
 
 // :h :range
