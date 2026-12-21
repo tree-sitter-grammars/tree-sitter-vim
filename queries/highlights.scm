@@ -94,6 +94,11 @@
     "scripte" "scripten" "scriptenc" "scriptenco" "scriptencod" "scriptencodi" "scriptencodin"
     "scriptencoding"))
 
+((command
+  name: (command_name) @keyword
+  arguments: (arguments) @type)
+  (#any-of? @keyword "echoh" "echohl"))
+
 (let_statement
   name: (command_name) @keyword)
 
@@ -136,6 +141,9 @@
 
 (command_attribute
   name: (attribute_name) @property)
+
+(command_attribute
+  "=" @operator)
 
 (command_modifier
   name: (command_name) @keyword.modifier)
@@ -203,6 +211,9 @@
 (hl_key) @property
 
 (hl_value) @constant
+
+(hl_attribute
+  "=" @operator)
 
 "NONE" @constant.builtin
 
@@ -272,6 +283,16 @@
 
 (set_item
   operator: _ @operator)
+
+(set_item
+  [
+    "!"
+    "?"
+    "<"
+    "&"
+    "&vi"
+    "&vim"
+  ] @operator)
 
 (set_value) @string
 

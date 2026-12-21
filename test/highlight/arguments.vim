@@ -9,6 +9,7 @@ hi! def link Foo Bar
 hi Foo guifg=#ff0000 gui=NONE
 "  ^^^ @type
 "      ^^^^^ @property
+"           ^ @operator
 "            ^^^^^^^ @constant
 "                    ^^^ @property
 
@@ -19,6 +20,18 @@ setlocal nowrap ts=8 path+=a
 "                 ^ @operator
 "                  ^ @number
 "                        ^^ @operator
+
+set ts& nu! ic? tw< sw&vim
+"   ^^ @variable.builtin
+"     ^ @operator
+"         ^ @operator
+"             ^ @operator
+"                 ^ @operator
+"                     ^^^^ @operator
+
+echohl WarningMsg
+" <- @keyword
+"      ^^^^^^^^^^ @type
 
 setlocal foldexpr=MyFold(v:lnum)
 "        ^^^^^^^^ @variable.builtin
@@ -93,5 +106,6 @@ autocmd! MyGroup BufRead,BufNewFile *.txt ++once echo 1
 command! -nargs=1 Foo echo <args>
 " <- @keyword
 "        ^^^^^^ @property
+"              ^ @operator
 "               ^ @constant
 "                 ^^^ @function.macro
