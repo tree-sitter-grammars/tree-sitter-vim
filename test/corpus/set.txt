@@ -159,3 +159,285 @@ set <F1>=x t_Co=256
     (set_item
       (option_name)
       (set_value))))
+
+================================================================================
+Expression options
+================================================================================
+
+set foldexpr=MyFold(v:lnum) foldmethod=expr
+setlocal inde=v:lua.vim.treesitter.indentexpr()
+set fde=getline(v:lnum)=~'^#'?'>1':1 | set fdt=s:Text() " comment
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (call_expression
+        (identifier)
+        (scoped_identifier
+          (scope)
+          (identifier))))
+    (set_item
+      (option_name)
+      (set_value)))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (call_expression
+        (field_expression
+          (field_expression
+            (field_expression
+              (scoped_identifier
+                (scope)
+                (identifier))
+              (identifier))
+            (identifier))
+          (identifier)))))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (ternary_expression
+        (binary_operation
+          (call_expression
+            (identifier)
+            (scoped_identifier
+              (scope)
+              (identifier)))
+          (string_literal))
+        (string_literal)
+        (integer_literal))))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (call_expression
+        (scoped_identifier
+          (scope)
+          (identifier)))))
+  (comment))
+
+================================================================================
+Expression options with an opaque value
+================================================================================
+
+set fex= fex? fex& fex+=a
+set fde=foo(\"x\") fdt=a\ .\ b
+set fde='a
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name))
+    (set_item
+      (option_name))
+    (set_item
+      (option_name))
+    (set_item
+      (option_name)
+      (set_value)))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value))
+    (set_item
+      (option_name)
+      (set_value)))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value))))
+
+================================================================================
+Expression options followed by an option that looks like an operator
+================================================================================
+
+set inde=F() is hls
+set inde=F() <F1>=x
+set inde=F() isk=a
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value))
+    (set_item
+      (option_name))
+    (set_item
+      (option_name)))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value))
+    (set_item
+      (option_name)
+      (set_value)))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (call_expression
+        (identifier)))
+    (set_item
+      (option_name)
+      (set_value))))
+
+================================================================================
+Function options
+================================================================================
+
+set opfunc=Foo tfu=s:Tag cfu=v:lua.a.b ffu=function('Foo')
+set qftf={i->Foo(i)}
+set opfunc={a\ ->\ a}
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (identifier))
+    (set_item
+      (option_name)
+      (scoped_identifier
+        (scope)
+        (identifier)))
+    (set_item
+      (option_name)
+      (field_expression
+        (field_expression
+          (scoped_identifier
+            (scope)
+            (identifier))
+          (identifier))
+        (identifier)))
+    (set_item
+      (option_name)
+      (call_expression
+        (identifier)
+        (string_literal))))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (lambda_expression
+        (identifier)
+        (call_expression
+          (identifier)
+          (identifier)))))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value))))
+
+================================================================================
+Status line options
+================================================================================
+
+set statusline=%!Foo(1) ts=8
+set stl=%f\ %{Foo()}%-10.20{&ft}\ %{%b:x%2%}%m " comment
+set stl+=%{Foo()} | set winbar=%f
+set tabline=%f
+  \%{Foo()}
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (call_expression
+        (identifier)
+        (integer_literal)))
+    (set_item
+      (option_name)
+      (set_value)))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value
+        (interpolation
+          (call_expression
+            (identifier)))
+        (interpolation
+          (option))
+        (interpolation
+          (binary_operation
+            (scoped_identifier
+              (scope)
+              (identifier))
+            (integer_literal))))))
+  (comment)
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value
+        (interpolation
+          (call_expression
+            (identifier))))))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value)))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value
+        (interpolation
+          (call_expression
+            (identifier)))))))
+
+================================================================================
+Status line options without an expression that can be parsed
+================================================================================
+
+set stl=100%% wbr=%%{a} ruf=%- tal=
+set stl=%!Foo('\ ')
+set stl=%{Foo('a\ b')}%{'}'}%{}
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value))
+    (set_item
+      (option_name)
+      (set_value))
+    (set_item
+      (option_name)
+      (set_value))
+    (set_item
+      (option_name)))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value)))
+  (set_statement
+    (command_name)
+    (set_item
+      (option_name)
+      (set_value))))

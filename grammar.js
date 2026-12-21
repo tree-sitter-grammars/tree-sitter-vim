@@ -20,6 +20,9 @@ const PREC = {
 
 const COMPARISONS = ["==", "!=", ">", ">=", "<", "<=", "=~", "!~", "is", "isnot"];
 
+// The operators of `:set`
+const SET_OPERATORS = ["=", ":", "+=", "^=", "-="];
+
 export default grammar({
   name: "vim",
 
@@ -105,6 +108,10 @@ export default grammar({
     $._au_group,
     $._au_event,
     $._au_option,
+    $._set_expression,
+    $._set_eval,
+    $._set_text,
+    $._set_interpolation_open,
     $._error_sentinel,
   ],
 
@@ -370,19 +377,64 @@ export default grammar({
     // :h :set
     set_statement: ($) => command($, $._name_set, repeat1($.set_item)),
     set_item: ($) =>
-      seq(
-        field("option", $.option_name),
-        optional(
-          choice(
-            ...["!", "?", "<", "&", "&vim", "&vi"].map((suffix) => token.immediate(suffix)),
-            seq(
-              field(
-                "operator",
-                choice(...["=", ":", "+=", "^=", "-="].map((op) => token.immediate(op))),
-              ),
-              optional(field("value", $.set_value)),
+      choice(
+        seq(field("option", $.option_name), optional($._set_suffix)),
+        // The scanner only starts an expression that can be parsed. Any other
+        // value is a plain `set_value`.
+        seq(
+          field("option", alias($._expression_option, $.option_name)),
+          optional(
+            choice(
+              $._set_suffix,
+              seq(setOperator("="), $._set_expression, field("value", $._expression)),
             ),
           ),
+        ),
+        seq(
+          field("option", alias($._format_option, $.option_name)),
+          optional(
+            choice(
+              $._set_suffix,
+              seq(
+                setOperator("="),
+                alias($._set_eval, "%!"),
+                field("value", $._expression),
+              ),
+              seq(
+                setOperator(...SET_OPERATORS),
+                field("value", alias($._format_value, $.set_value)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    _set_suffix: ($) =>
+      choice(
+        ...["!", "?", "<", "&", "&vim", "&vi"].map((suffix) => token.immediate(suffix)),
+        seq(setOperator(...SET_OPERATORS), optional(field("value", $.set_value))),
+      ),
+    _format_value: ($) =>
+      repeat1(choice($._set_text, alias($._set_interpolation, $.interpolation))),
+    _set_interpolation: ($) =>
+      seq(alias($._set_interpolation_open, "%{"), $._expression, choice("}", "%}")),
+    // Options whose value is an expression: those of type `expr` and `func` in
+    // Neovim's options.lua. These come before `option_name`, so that they win.
+    _expression_option: (_) =>
+      token(
+        choice(
+          ...["charconvert", "ccv", "diffexpr", "dex", "foldexpr", "fde", "foldtext", "fdt"],
+          ...["formatexpr", "fex", "includeexpr", "inex", "indentexpr", "inde", "patchexpr", "pex"],
+          ...["completefunc", "cfu", "findfunc", "ffu", "omnifunc", "ofu", "operatorfunc", "opfunc"],
+          ...["quickfixtextfunc", "qftf", "tagfunc", "tfu", "thesaurusfunc", "tsrfu"],
+        ),
+      ),
+    // Options in the format of 'statusline', with `%{expr}` items, or `%!expr`.
+    _format_option: (_) =>
+      token(
+        choice(
+          ...["statusline", "stl", "tabline", "tal", "winbar", "wbr", "statuscolumn", "stc"],
+          ...["rulerformat", "ruf", "titlestring", "iconstring"],
+          ...["guitablabel", "gtl", "guitabtooltip", "gtt"],
         ),
       ),
     option_name: (_) => /[a-zA-Z0-9_]+|<[^> \t\n]+>/,
@@ -1061,6 +1113,10 @@ function command($, name_token, arguments_rule) {
 // splits it. The token itself is the node then, which saves a reduction.
 function oneOrSeveral($, token, node) {
   return choice(alias(token, node), alias($["_several" + token.name], node));
+}
+
+function setOperator(...operators) {
+  return field("operator", choice(...operators.map((op) => token.immediate(op))));
 }
 
 function args($, token) {

@@ -20,6 +20,26 @@ setlocal nowrap ts=8 path+=a
 "                  ^ @number
 "                        ^^ @operator
 
+setlocal foldexpr=MyFold(v:lnum)
+"        ^^^^^^^^ @variable.builtin
+"                ^ @operator
+"                 ^^^^^^ @function.call
+"                       ^ @punctuation.bracket
+
+set tagfunc=Foo opfunc=s:Bar
+"           ^^^ @function
+"                      ^^ @module
+"                        ^^^ @function
+
+set stl=%f%{Foo()}%m tal=%!Bar()
+"       ^^ @string
+"         ^^ @punctuation.special
+"           ^^^ @function.call
+"                ^ @punctuation.special
+"                 ^^ @string
+"                        ^^ @punctuation.special
+"                          ^^^ @function.call
+
 syn keyword cType int contained nextgroup=cFoo,@cBar
 " <- @keyword
 "   ^^^^^^^ @keyword

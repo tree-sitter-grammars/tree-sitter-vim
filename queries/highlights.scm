@@ -280,7 +280,13 @@
 
 ((set_item
   option: (option_name) @variable.builtin
-  value: (set_value) @function)
+  value: [
+    (identifier) @function
+    (scoped_identifier
+      (identifier) @function)
+    (field_expression
+      field: (identifier) @function)
+  ])
   (#any-of? @variable.builtin
     "tagfunc" "tfu" "completefunc" "cfu" "omnifunc" "ofu" "operatorfunc" "opfunc" "findfunc" "ffu"
     "thesaurusfunc" "tsrfu" "quickfixtextfunc" "qftf"))
@@ -290,7 +296,10 @@
   (endmarker)
 ] @label
 
-(bang) @punctuation.special
+[
+  (bang)
+  "%!"
+] @punctuation.special
 
 (range) @constant
 
@@ -355,7 +364,9 @@
 (interpolation
   [
     "{"
+    "%{"
     "}"
+    "%}"
   ] @punctuation.special)
 
 [
