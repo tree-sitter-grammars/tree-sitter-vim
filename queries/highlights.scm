@@ -38,6 +38,9 @@
   (register)
 ] @variable.builtin
 
+(field_expression
+  field: (identifier) @variable.member)
+
 ; Functions
 (function_declaration
   name: (identifier) @function)
@@ -68,10 +71,10 @@
   function: (scoped_identifier
     (identifier) @function.method.call))
 
-(field_expression
-  field: (identifier) @variable.member)
-
 ; Commands
+(command
+  name: (command_name) @keyword)
+
 ; Arguments of some commands
 ((command
   name: (command_name) @keyword
@@ -90,9 +93,6 @@
   (#any-of? @keyword
     "scripte" "scripten" "scriptenc" "scriptenco" "scriptencod" "scriptencodi" "scriptencodin"
     "scriptencoding"))
-
-(command
-  name: (command_name) @keyword)
 
 (let_statement
   name: (command_name) @keyword)

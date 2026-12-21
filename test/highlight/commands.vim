@@ -26,3 +26,10 @@ brea
 " <- @keyword.repeat
 set ts=8
 "      ^ @number
+
+normal! ggVG
+" <- @keyword
+"       ^^^^ @constant
+
+colorscheme default
+"           ^^^^^^^ @string

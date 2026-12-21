@@ -44,3 +44,11 @@ let x = FOO is v:true ? d.key : v:null
 echo _MAX_SIZE T
 "    ^^^^^^^^^ @constant
 "              ^ @variable
+
+echo d.len() list->Foo()
+"      ^^^ @function.method.call
+"                  ^^^ @function.method.call
+
+function d.foo()
+"          ^^^ @function.method
+endfunction
