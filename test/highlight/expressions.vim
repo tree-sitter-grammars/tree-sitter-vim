@@ -52,3 +52,7 @@ echo d.len() list->Foo()
 function d.foo()
 "          ^^^ @function.method
 endfunction
+
+function Bar(a = 1)
+"              ^ @operator
+endfunction
