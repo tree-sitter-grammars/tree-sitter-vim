@@ -72,8 +72,7 @@
     (identifier) @function.method.call))
 
 ; Commands
-(command
-  name: (command_name) @keyword)
+(command_name) @keyword
 
 ; Arguments of some commands
 ((command
@@ -99,9 +98,6 @@
   arguments: (arguments) @type)
   (#any-of? @keyword "echoh" "echohl"))
 
-(let_statement
-  name: (command_name) @keyword)
-
 ; Commands that are keywords in other languages, with their abbreviations
 ((command
   name: (command_name) @keyword.return)
@@ -115,41 +111,14 @@
   name: (command_name) @keyword.repeat)
   (#any-of? @keyword.repeat "brea" "break" "con" "cont" "conti" "contin" "continu" "continue"))
 
-(highlight_statement
-  name: (command_name) @keyword)
-
-(set_statement
-  name: (command_name) @keyword)
-
-(syntax_statement
-  name: (command_name) @keyword)
-
-(map_statement
-  name: (command_name) @keyword)
-
-(menu_statement
-  name: (command_name) @keyword)
-
-(autocmd_statement
-  name: (command_name) @keyword)
-
-(command_statement
-  name: (command_name) @keyword)
-
 (command_statement
   defined: (command_name) @function.macro)
 
 (command_attribute
   name: (attribute_name) @property)
 
-(command_attribute
-  "=" @operator)
-
 (command_modifier
   name: (command_name) @keyword.modifier)
-
-(unknown_command
-  name: (command_name) @keyword)
 
 (user_command
   name: (command_name) @function.macro)
@@ -211,9 +180,6 @@
 (hl_key) @property
 
 (hl_value) @constant
-
-(hl_attribute
-  "=" @operator)
 
 "NONE" @constant.builtin
 
@@ -281,19 +247,6 @@
 ; Options
 (option_name) @variable.builtin
 
-(set_item
-  operator: _ @operator)
-
-(set_item
-  [
-    "!"
-    "?"
-    "<"
-    "&"
-    "&vi"
-    "&vim"
-  ] @operator)
-
 (set_value) @string
 
 ((set_value) @number
@@ -350,24 +303,70 @@
 (spread) @punctuation.special
 
 ; Operators
-(binary_operation
-  operator: _ @operator)
+; Without their parents: chains like `a .. b .. c` nest deeply, which makes
+; patterns for `binary_operation` slow.
+[
+  "="
+  "+="
+  "-="
+  "*="
+  "/="
+  "%="
+  ".="
+  "..="
+  "^="
+  "+"
+  "-"
+  "*"
+  "/"
+  "%"
+  "."
+  ".."
+  "&&"
+  "||"
+  "??"
+  "!"
+  "?"
+  "&"
+  "&vi"
+  "&vim"
+  "=="
+  "==#"
+  "==?"
+  "!="
+  "!=#"
+  "!=?"
+  ">"
+  ">#"
+  ">?"
+  ">="
+  ">=#"
+  ">=?"
+  "<"
+  "<#"
+  "<?"
+  "<="
+  "<=#"
+  "<=?"
+  "=~"
+  "=~#"
+  "=~?"
+  "!~"
+  "!~#"
+  "!~?"
+] @operator
 
-(unary_operation
-  operator: _ @operator)
+(set_item
+  ":" @operator)
 
-(binary_operation
-  operator: [
-    "is"
-    "is#"
-    "is?"
-    "isnot"
-    "isnot#"
-    "isnot?"
-  ] @keyword.operator)
-
-(let_statement
-  operator: _ @operator)
+[
+  "is"
+  "is#"
+  "is?"
+  "isnot"
+  "isnot#"
+  "isnot?"
+] @keyword.operator
 
 (ternary_expression
   [
