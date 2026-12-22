@@ -9,7 +9,8 @@
 --
 -- Every command gets an argument class. The default follows from the flags
 -- (see `separate_nextcmd()` in ex_docmd.c); `CLASS_OVERRIDES` below assigns
--- richer classes to the commands the grammar treats specially.
+-- richer classes to the commands the grammar treats specially, and corrects the
+-- default for commands that end at a `|` without having the flag for it.
 
 local bit = require('bit')
 
@@ -69,6 +70,13 @@ local CLASSES = {
 
 -- stylua: ignore
 local CLASS_OVERRIDES = {
+  -- These look for a `|` themselves (they set `eap->nextcmd`), since they accept
+  -- it in some places. See the flags below.
+  BAR_COMMENT = {
+    'wincmd', 'match', 'sort', 'uniq', 'isearch', 'ilist', 'ijump', 'isplit',
+    'dsearch', 'dlist', 'djump', 'dsplit', 'psearch',
+  },
+  BAR = { 'help' },
   EXPR = {
     'return', 'throw', 'call', 'eval', 'defer', 'delfunction', 'caddexpr',
     'cexpr', 'cgetexpr', 'laddexpr', 'lexpr', 'lgetexpr',
@@ -128,6 +136,13 @@ local FLAGS = {
   { 'SHELL_BANG', 32 }, -- so are all arguments after a bang (`:r!cmd`)
   { 'ANY_DELIMITER', 64 }, -- patterns can be delimited by any character
   { 'NO_PATTERN', 128 }, -- there are only flags: `:&&`, `:~&`
+  { 'WINDOW_KEY', 256 }, -- arguments start with a key, or `g` and a key: `:wincmd |`
+  { 'HELP_BAR', 512 }, -- a `|` before another one or the end of the line is text: `:help ||`
+  { 'PATTERN', 1024 }, -- a {delim}pattern{delim} follows the options: `:sort n /a|b/`
+  { 'GROUP', 2048 }, -- the first argument is a group, or `none` without a pattern
+  { 'SLASH', 4096 }, -- only a `/` starts a pattern: `:function /a|b/`
+  { 'FIND', 8192 }, -- without a pattern, the arguments go to the end of the line
+  { 'NO_ARGUMENT_BAR', 16384 }, -- a `|` only ends the command right after its name: `:= |`
 }
 -- Commands that get the flags Neovim's table does not have.
 local EXTRA_FLAGS = {
@@ -137,6 +152,22 @@ local EXTRA_FLAGS = {
   SHELL_BANG = { 'read' },
   ANY_DELIMITER = { 'syntax' },
   NO_PATTERN = { '&', '~' },
+  WINDOW_KEY = { 'wincmd' },
+  HELP_BAR = { 'help' },
+  PATTERN = {
+    'function', 'match', 'sort', 'uniq', 'isearch', 'ilist', 'ijump', 'isplit',
+    'dsearch', 'dlist', 'djump', 'dsplit', 'psearch',
+  },
+  GROUP = { 'match' },
+  SLASH = {
+    'function', 'isearch', 'ilist', 'ijump', 'isplit', 'dsearch', 'dlist', 'djump',
+    'dsplit', 'psearch',
+  },
+  FIND = {
+    'isearch', 'ilist', 'ijump', 'isplit', 'dsearch', 'dlist', 'djump', 'dsplit',
+    'psearch',
+  },
+  NO_ARGUMENT_BAR = { '=' },
 }
 
 -- `EX_*` flags from src/nvim/ex_cmds_defs.h; ex_cmds.lua does not export them all.
@@ -319,7 +350,7 @@ emit('  const char *name;')
 emit('  uint8_t len;')
 emit('  uint8_t minlen;  // shortest accepted abbreviation')
 emit('  uint8_t cls;')
-emit('  uint8_t flags;')
+emit('  uint16_t flags;')
 emit('} VimCommand;')
 emit('')
 emit('#define VIM_COMMAND_COUNT %d', #commands)

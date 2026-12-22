@@ -45,7 +45,11 @@ decides this from flags in its command table, and so does the parser.
 A class describes the shape of the arguments, not the command. Most commands
 are in one of three: `BAR_COMMENT` (raw arguments up to `|` or `"`), `BAR` (up
 to `|`) and `LINE` (to the end of the line). These follow from the flags
-`TRLBAR` and `NOTRLCOM`, as in `separate_nextcmd()`.
+`TRLBAR` and `NOTRLCOM`, as in `separate_nextcmd()`. A few commands do not have
+`TRLBAR` but look for a `|` themselves, after a part of the arguments that can
+contain one (`:wincmd |`, `:sort /a|b/`): they set `eap->nextcmd` in their
+function in Neovim. They are listed in `CLASS_OVERRIDES`, with a flag for the
+part to skip.
 
 ### Adding or changing a command
 
@@ -115,7 +119,7 @@ ordinary commands.
 
 The state is serialized with every external token, and tree-sitter allocates
 memory for it if it is longer than 24 bytes. `serialize` therefore packs it:
-three bytes, half a byte per open block, and the rest only while it is in use.
+four bytes, half a byte per open block, and the rest only while it is in use.
 Keep it that way when adding to the state. `deserialize` must accept any
 buffer and reset the state if it is not one that `serialize` wrote.
 

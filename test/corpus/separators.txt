@@ -127,3 +127,306 @@ tabdo windo echo 1 | echo 2
       (command
         (command_name)
         (integer_literal)))))
+
+================================================================================
+Window command keys can be a bar
+================================================================================
+
+wincmd p | echo 1
+wincmd | | wincmd _
+wincmd g| | echo 1
+winc = " comment
+wincmd
+\ | | echo 1
+wincmd |
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (arguments))
+  (comment)
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (arguments)))
+
+================================================================================
+Match commands end at a bar after the pattern
+================================================================================
+
+match Foo /a|b"c/ | echo 1
+2match Foo "[|"]" | echo 1
+match none | echo 1
+match NONE " comment
+match | echo 1
+match Foo /a
+\|b/ | echo 1
+mat Foo /a|b
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (range)
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (arguments))
+  (comment)
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (arguments)))
+
+================================================================================
+Sort and uniq end at a bar after the pattern
+================================================================================
+
+sort | echo 1
+%sort! n u | echo 1
+sor n /a|b"/ r | echo 1
+sort
+\ /a|b/ " comment
+uniq | echo 1
+uni! i /a|b/ | echo 1
+sort /a|b
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (range)
+    (command_name)
+    (bang)
+    (arguments))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (arguments))
+  (comment)
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (bang)
+    (arguments))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (arguments)))
+
+================================================================================
+Include search ends at a bar only after a pattern in slashes
+================================================================================
+
+ilist /a|b/ | echo 1
+ij! 3 /a|b"/ " comment
+psearch /a/ | echo 1
+dsearch foo | bar
+dsp 2 "foo" | bar
+ilist | foo
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (bang)
+    (arguments))
+  (comment)
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments)))
+
+================================================================================
+Help ends at a bar that is followed by text
+================================================================================
+
+help | echo 1
+h foo | only
+help "bar" | only
+help! |
+help ||
+help || only
+help /\|
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (bang)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (arguments)))
+
+================================================================================
+Listing functions ends at a bar
+================================================================================
+
+function | echo foo()
+function! Foo | echo 1
+fu s:foo " comment
+function /a|(b/ | echo 1
+function " comment (a)
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (command_name))
+  (command
+    (command_name)
+    (call_expression
+      (identifier)))
+  (command
+    (command_name)
+    (bang)
+    (arguments))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (arguments))
+  (comment)
+  (command
+    (command_name)
+    (arguments))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name))
+  (comment))
+
+================================================================================
+Bar directly after the equal sign command
+================================================================================
+
+5= | echo 1
+= x | y
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (command
+    (range)
+    (command_name))
+  (command
+    (command_name)
+    (integer_literal))
+  (command
+    (command_name)
+    (arguments)))
