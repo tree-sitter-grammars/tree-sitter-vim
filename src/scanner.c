@@ -102,10 +102,10 @@ enum BlockKind {
 
 typedef struct {
   // The current command
-  uint8_t flags;         // CMD_FLAG_* of the current command
+  uint16_t flags;        // CMD_FLAG_* of the current command
   bool pending_bang;     // the command name was just lexed and accepts `!`
   bool arg_started;      // an argument fragment was already lexed
-  bool shell;            // arguments are a shell command
+  bool whole_line;       // `|` and `"` do not end the arguments, as in a shell command
   bool no_comment;       // a `"` in the arguments does not start a comment
   bool trim;             // the heredoc end marker may be indented
   uint8_t quote;         // delimiter of a string continued on the next line
@@ -132,12 +132,12 @@ void tree_sitter_vim_external_scanner_destroy(void *payload) { ts_free(payload);
 
 // The state is stored with every external token. Tree-sitter keeps up to 24
 // bytes of it inline and allocates anything longer, so the common case is kept
-// short: three bytes, half a byte for each open block, and the rest only while
+// short: four bytes, half a byte for each open block, and the rest only while
 // it is in use.
 enum {
   STATE_PENDING_BANG = 1,
   STATE_ARG_STARTED = 2,
-  STATE_SHELL = 4,
+  STATE_WHOLE_LINE = 4,
   STATE_NO_COMMENT = 8,
   STATE_TRIM = 16,
   STATE_ENDED = 32,
@@ -145,7 +145,7 @@ enum {
   STATE_EXTRA = 128,
 };
 
-#define STATE_SIZE 3
+#define STATE_SIZE 4
 #define STATE_EXTRA_SIZE 15
 
 unsigned tree_sitter_vim_external_scanner_serialize(void *payload, char *buffer) {
@@ -154,10 +154,11 @@ unsigned tree_sitter_vim_external_scanner_serialize(void *payload, char *buffer)
                s->block_overflow != 0 || s->marker_hash != 0 || s->delimiter != 0;
   unsigned n = 0;
   buffer[n++] = (char)((s->pending_bang ? STATE_PENDING_BANG : 0) | (s->arg_started ? STATE_ARG_STARTED : 0) |
-                       (s->shell ? STATE_SHELL : 0) | (s->no_comment ? STATE_NO_COMMENT : 0) |
+                       (s->whole_line ? STATE_WHOLE_LINE : 0) | (s->no_comment ? STATE_NO_COMMENT : 0) |
                        (s->trim ? STATE_TRIM : 0) | (s->ended ? STATE_ENDED : 0) |
                        (s->pending_end ? STATE_PENDING_END : 0) | (extra ? STATE_EXTRA : 0));
-  buffer[n++] = (char)s->flags;
+  buffer[n++] = (char)(s->flags & 0xff);
+  buffer[n++] = (char)(s->flags >> 8);
   buffer[n++] = (char)s->block_depth;
   for (unsigned i = 0; i < s->block_depth; i += 2) {
     uint8_t second = i + 1 < s->block_depth ? s->blocks[i + 1] : 0;
@@ -189,19 +190,19 @@ void tree_sitter_vim_external_scanner_deserialize(void *payload, const char *buf
     return;
   }
   uint8_t bits = (uint8_t)buffer[0];
-  uint8_t depth = (uint8_t)buffer[2];
+  uint8_t depth = (uint8_t)buffer[3];
   unsigned n = STATE_SIZE + (depth + 1u) / 2;
   if (depth > BLOCK_MAX || length < n) {
     return;
   }
   s->pending_bang = (bits & STATE_PENDING_BANG) != 0;
   s->arg_started = (bits & STATE_ARG_STARTED) != 0;
-  s->shell = (bits & STATE_SHELL) != 0;
+  s->whole_line = (bits & STATE_WHOLE_LINE) != 0;
   s->no_comment = (bits & STATE_NO_COMMENT) != 0;
   s->trim = (bits & STATE_TRIM) != 0;
   s->ended = (bits & STATE_ENDED) != 0;
   s->pending_end = (bits & STATE_PENDING_END) != 0;
-  s->flags = (uint8_t)buffer[1];
+  s->flags = (uint16_t)((uint8_t)buffer[1] | ((uint8_t)buffer[2] << 8));
   s->block_depth = depth;
   for (unsigned i = 0; i < depth; i++) {
     uint8_t pair = (uint8_t)buffer[STATE_SIZE + i / 2];
@@ -329,8 +330,9 @@ static void consume_collection(TSLexer *lexer) {
   consume_delimited(lexer, ']');
 }
 
-// Consumes a pattern up to and including its closing delimiter.
-static void consume_pattern(TSLexer *lexer, int32_t delimiter) {
+// Consumes a pattern up to and including its closing delimiter. Returns false if
+// it does not end on this line.
+static bool consume_pattern(TSLexer *lexer, int32_t delimiter) {
   while (!at_eol(lexer)) {
     if (lexer->lookahead == '\\') {
       consume_escape(lexer);
@@ -338,11 +340,12 @@ static void consume_pattern(TSLexer *lexer, int32_t delimiter) {
       consume_collection(lexer);
     } else if (lexer->lookahead == delimiter) {
       advance(lexer);
-      return;
+      return true;
     } else {
       advance(lexer);
     }
   }
+  return false;
 }
 
 // Ranges, see `skip_range()`.
@@ -465,7 +468,7 @@ static bool is_delete_with_flag(const char *w, unsigned len) {
   return i == len - 1;
 }
 
-static void begin_command(Scanner *s, uint8_t flags) {
+static void begin_command(Scanner *s, uint16_t flags) {
   reset_command(s);
   s->flags = flags;
   s->pending_bang = (flags & CMD_FLAG_BANG) != 0;
@@ -570,11 +573,17 @@ static int scan_block_command(Scanner *s, TSLexer *lexer, const bool *valid, uin
     // Without a parameter list, `:function` lists functions.
     lexer->mark_end(lexer);
     marked = true;
+    while (is_blank(lexer->lookahead)) {
+      advance(lexer);
+    }
+    if (lexer->lookahead == '|' || lexer->lookahead == '"' || lexer->lookahead == '/') {
+      return CLASS_BAR_COMMENT;
+    }
     while (!at_eol(lexer) && lexer->lookahead != '(') {
       advance(lexer);
     }
     if (at_eol(lexer)) {
-      return CLASS_LINE;
+      return CLASS_BAR_COMMENT;
     }
   } else if (cls == CLASS_AUGROUP) {
     lexer->mark_end(lexer);
@@ -666,7 +675,7 @@ static bool scan_command_name(Scanner *s, TSLexer *lexer, const bool *valid) {
     if (cmd == NULL || !valid[NAME_BASE + cmd->cls]) {
       return false;
     }
-    begin_command(s, cmd->flags & (uint8_t)~CMD_FLAG_BANG);
+    begin_command(s, cmd->flags & (uint16_t)~CMD_FLAG_BANG);
     lexer->result_symbol = (TSSymbol)(NAME_BASE + cmd->cls);
     return true;
   }
@@ -693,7 +702,7 @@ static bool scan_command_name(Scanner *s, TSLexer *lexer, const bool *valid) {
   }
 
   uint8_t cls = CLASS_UNKNOWN;
-  uint8_t flags = 0;
+  uint16_t flags = 0;
 
   if (is_upper(c)) {
     const VimCommand *cmd = len <= WORD_MAX ? find_command(word, len) : NULL;
@@ -765,18 +774,93 @@ static bool scan_command_name(Scanner *s, TSLexer *lexer, const bool *valid) {
   return true;
 }
 
+// Consumes the arguments before a {delim}pattern{delim}. Returns false if there
+// is none on this line.
+static bool find_pattern_argument(Scanner *s, TSLexer *lexer) {
+  bool group = (s->flags & CMD_FLAG_GROUP) != 0;
+  bool slash = (s->flags & CMD_FLAG_SLASH) != 0;
+
+  if (group) {  // see `ex_match()`
+    static const char none[] = "none";
+    unsigned len = 0;
+    while (len < 4 && (lexer->lookahead | 0x20) == none[len]) {
+      len++;
+      advance(lexer);
+    }
+    s->flags &= (uint16_t)~CMD_FLAG_GROUP;
+    bool is_none = len == 4;
+    while (!at_eol(lexer) && !is_blank(lexer->lookahead) && lexer->lookahead != '|') {
+      is_none = false;
+      advance(lexer);
+    }
+    lexer->mark_end(lexer);
+    if (is_none) {
+      s->flags &= (uint16_t)~CMD_FLAG_PATTERN;
+      return false;
+    }
+    while (is_blank(lexer->lookahead)) {
+      advance(lexer);
+    }
+  } else {  // the options of `:sort`, the count of `:ijump`
+    while (is_digit(lexer->lookahead) || is_blank(lexer->lookahead) ||
+           (!slash && is_alpha(lexer->lookahead))) {
+      bool blank = is_blank(lexer->lookahead);
+      advance(lexer);
+      if (!blank) {
+        lexer->mark_end(lexer);
+      }
+    }
+  }
+
+  // Without a pattern on this line, it can be on a continuation line.
+  int32_t c = lexer->lookahead;
+  if (at_eol(lexer)) {
+    return false;
+  }
+  if (slash && c != '/') {
+    s->flags &= (uint16_t)~CMD_FLAG_PATTERN;
+    s->whole_line = (s->flags & CMD_FLAG_FIND) != 0;  // see `ex_findpat()`
+    return false;
+  }
+  if (c == '|' || (c == '"' && !group)) {
+    return false;
+  }
+  s->delimiter = (uint32_t)c;
+  advance(lexer);
+  return true;
+}
+
+// Consumes the arguments up to and including a {delim}pattern{delim}, in which
+// `|` and `"` are text. The pattern can go on on a continuation line.
+static void consume_pattern_argument(Scanner *s, TSLexer *lexer) {
+  if (s->delimiter == 0 && !find_pattern_argument(s, lexer)) {
+    return;
+  }
+  if (consume_pattern(lexer, (int32_t)s->delimiter)) {
+    s->delimiter = 0;
+    s->flags &= (uint16_t)~CMD_FLAG_PATTERN;
+  }
+  lexer->mark_end(lexer);
+}
+
 // Raw arguments, see `separate_nextcmd()`.
 // The caller guarantees that the lookahead is part of the arguments.
 static void scan_raw(Scanner *s, TSLexer *lexer, bool bar, bool comment) {
   int32_t prev = 0;
 
-  if (s->shell) {
-    bar = comment = false;
-  }
-  if (!s->arg_started) {
+  if ((s->flags & CMD_FLAG_PATTERN) && !s->whole_line) {
+    consume_pattern_argument(s, lexer);
+  } else if (!s->arg_started) {
     if ((s->flags & CMD_FLAG_SHELL) && lexer->lookahead == '!') {
-      s->shell = true;  // `:r !cmd`, `:w !cmd`
-      bar = comment = false;
+      s->whole_line = true;  // `:r !cmd`, `:w !cmd`
+    } else if (s->flags & CMD_FLAG_WINDOW_KEY) {
+      // See `ex_wincmd()`; the first key can also be CTRL-G.
+      int32_t key = lexer->lookahead;
+      advance(lexer);
+      if ((key == 'g' || key == 0x07) && !at_eol(lexer) && !is_blank(lexer->lookahead)) {
+        advance(lexer);
+      }
+      lexer->mark_end(lexer);
     } else if (s->flags & CMD_FLAG_REGISTER) {
       // `:@"` and `:redir @">`: the quote is a register name.
       if (lexer->lookahead == '@') {
@@ -793,6 +877,10 @@ static void scan_raw(Scanner *s, TSLexer *lexer, bool bar, bool comment) {
       consume_delimited(lexer, delimiter);
       lexer->mark_end(lexer);
     }
+  }
+
+  if (s->whole_line) {
+    bar = comment = false;
   }
 
   // The token ends after its last character that is not a blank. The end is
@@ -815,6 +903,17 @@ static void scan_raw(Scanner *s, TSLexer *lexer, bool bar, bool comment) {
       lexer->mark_end(lexer);
       pending = false;
       prev = 0;
+      continue;
+    }
+    if (c == '|' && (s->flags & CMD_FLAG_HELP_BAR)) {  // see `ex_help()`
+      if (pending) {
+        lexer->mark_end(lexer);
+      }
+      advance(lexer);
+      if (!at_eol(lexer) && lexer->lookahead != '|') {
+        return;  // the token ends before the bar
+      }
+      pending = true;
       continue;
     }
     if (prev != '\\' && ((c == '|' && bar) || (c == '"' && comment))) {
@@ -1247,7 +1346,7 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
     advance(lexer);
     s->pending_bang = false;
     if (s->flags & CMD_FLAG_SHELL_BANG) {
-      s->shell = true;  // `:r!cmd`
+      s->whole_line = true;  // `:r!cmd`
     }
     lexer->result_symbol = BANG;
     return true;
@@ -1667,6 +1766,9 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
   }
 
   if (valid[ARG_LINE]) {
+    if (c == '|' && !s->arg_started && (s->flags & CMD_FLAG_NO_ARGUMENT_BAR)) {
+      return false;
+    }
     scan_raw(s, lexer, false, false);
     s->arg_started = true;
     lexer->result_symbol = ARG_LINE;
@@ -1675,11 +1777,24 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
 
   if (valid[ARG_BAR] || valid[ARG_BAR_COMMENT]) {
     bool comment = !valid[ARG_BAR];
-    bool is_register = !s->arg_started && (s->flags & CMD_FLAG_REGISTER) && c == '"';
-    if (c == '|' && !s->shell) {
-      return false;
+    // The name of a register can be `"`, and the key of `:wincmd` can also be `|`.
+    // Both are text in a pattern that started on the line before, and anywhere
+    // but after a pattern for `:ilist` etc.
+    bool literal = ((s->flags & CMD_FLAG_PATTERN) &&
+                    (s->delimiter != 0 || (s->flags & CMD_FLAG_FIND))) ||
+                   (!s->arg_started && ((s->flags & CMD_FLAG_WINDOW_KEY) ||
+                                        ((s->flags & CMD_FLAG_REGISTER) && c == '"')));
+    if (c == '|' && !s->whole_line && !literal) {
+      if (!(s->flags & CMD_FLAG_HELP_BAR)) {
+        return false;
+      }
+      advance(lexer);
+      if (!at_eol(lexer) && lexer->lookahead != '|') {
+        return false;
+      }
+      lexer->mark_end(lexer);
     }
-    if (s->shell || !(comment && c == '"' && !is_register)) {
+    if (s->whole_line || literal || !(comment && c == '"')) {
       scan_raw(s, lexer, true, comment);
       lexer->result_symbol = comment ? ARG_BAR_COMMENT : ARG_BAR;
       s->arg_started = true;
