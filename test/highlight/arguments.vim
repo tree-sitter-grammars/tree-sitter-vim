@@ -119,14 +119,11 @@ so foo.vim | ru! plugin/*.vim
 
 filetype plugin indent on
 " <- @keyword
-"        ^^^^^^^^^^^^^^^^ @keyword
+"        ^^^^^^^^^^^^^^^^ @keyword.modifier
 
-augroup! Foo
-" <- @keyword
-"        ^^^ @module
 augroup END
 " <- @keyword
-"       ^^^ @keyword
+"       ^^^ @keyword.modifier
 
 command! -bar Foo echo <q-args>
 "                 ^^^^^^^^^^^^^ @string
