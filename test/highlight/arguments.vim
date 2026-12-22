@@ -109,3 +109,24 @@ command! -nargs=1 Foo echo <args>
 "              ^ @operator
 "               ^ @constant
 "                 ^^^ @function.macro
+
+edit ~/foo.vim
+" <- @keyword
+"    ^^^^^^^^^ @string.special.path
+so foo.vim | ru! plugin/*.vim
+"  ^^^^^^^ @string.special.path
+"                ^^^^^^^^^^^^ @string.special.path
+
+filetype plugin indent on
+" <- @keyword
+"        ^^^^^^^^^^^^^^^^ @keyword
+
+augroup! Foo
+" <- @keyword
+"        ^^^ @module
+augroup END
+" <- @keyword
+"       ^^^ @keyword
+
+command! -bar Foo echo <q-args>
+"                 ^^^^^^^^^^^^^ @string
