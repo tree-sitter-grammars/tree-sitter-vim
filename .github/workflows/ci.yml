@@ -14,33 +14,31 @@ concurrency:
 jobs:
   test:
     name: Test parser
+    runs-on: ${{matrix.os}}
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - ubuntu-latest
-          - macos-latest
-          - windows-latest
-    runs-on: ${{matrix.os}}
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
+      - name: Set up repository
+        uses: actions/checkout@v7
 
       - name: Set up tree-sitter
         uses: tree-sitter/setup-action/cli@v2
 
       - name: Run tests
-        uses: tree-sitter/parser-test-action@v2
+        uses: tree-sitter/parser-test-action@v3
 
       - name: Clone neovim runtime corpus
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           repository: neovim/neovim
+          ref: 96b7b40ba907f964d8e78b96d937863e1135f2e3
           path: .tests/neovim
           sparse-checkout: runtime/
 
       - name: Parse corpus
-        uses: tree-sitter/parse-action@v4
+        uses: tree-sitter/parse-action@v5
         with:
           files: |-
             .tests/neovim/runtime/**/*.vim
@@ -53,12 +51,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Set up repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Set up tree-sitter
-        uses: tree-sitter/setup-action@v2
-        with:
-          install-lib: false
+        uses: tree-sitter/setup-action/cli@v2
 
       - name: Build parser
         run: tree-sitter build
