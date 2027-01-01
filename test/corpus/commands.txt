@@ -95,6 +95,64 @@ Leading colons and blanks
     (command_name)))
 
 ================================================================================
+Leading colons are nodes
+:cst
+================================================================================
+
+:echo 1 | :redraw
+::5
+:
+:" comment
+silent :redraw
+1,2:d
+
+--------------------------------------------------------------------------------
+
+0:0  - 7:0    script_file
+1:0  - 1:1      ":"
+1:1  - 1:7      command
+1:1  - 1:5        name: command_name `echo`
+1:6  - 1:7        integer_literal `1`
+1:8  - 1:9      "|"
+1:10 - 1:11     ":"
+1:11 - 1:17     command
+1:11 - 1:17       name: command_name `redraw`
+2:0  - 2:1      ":"
+2:1  - 2:2      ":"
+2:2  - 2:3      range_statement
+2:2  - 2:3        range: range `5`
+3:0  - 3:1      ":"
+4:0  - 4:1      ":"
+4:1  - 4:10     comment `\" comment`
+5:0  - 5:14     command
+5:0  - 5:6        command_modifier
+5:0  - 5:6          name: command_name `silent`
+5:8  - 5:14       name: command_name `redraw`
+6:0  - 6:5      command
+6:0  - 6:3        range: range `1,2`
+6:4  - 6:5        name: command_name `d`
+
+================================================================================
+Colon with nothing after it, past the start of a statement
+================================================================================
+
+silent :
+g/a/:
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (range_statement
+    (command_modifier
+      (command_name))
+    (range))
+  (command
+    (command_name)
+    (pattern)
+    (range_statement
+      (range))))
+
+================================================================================
 Digits end a command name
 ================================================================================
 

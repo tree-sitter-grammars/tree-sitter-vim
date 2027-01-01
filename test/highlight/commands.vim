@@ -33,3 +33,11 @@ normal! ggVG
 
 colorscheme default
 "           ^^^^^^^ @string
+
+:echo {'a': 1}
+" <- @punctuation.delimiter
+"^^^^ @keyword
+"         ^ @punctuation.delimiter
+:set path:a
+"^^^ @keyword
+"        ^ @operator

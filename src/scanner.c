@@ -29,6 +29,7 @@
 enum TokenType {
   COMMENT,
   SHEBANG,
+  COLON,
   RANGE,
   BANG,
   // One command name token per argument class, in `CommandClass` order.
@@ -1522,15 +1523,20 @@ bool tree_sitter_vim_external_scanner_scan(void *payload, TSLexer *lexer, const 
     lexer->result_symbol = BLOCK_NEWLINE;
     return true;
   }
-  // A leading colon is ignored wherever a command can start.
-  if (valid[NAME_BASE]) {
-    bool colon = false;
+  // Colons are ignored wherever a command can start. Those at the start of a
+  // statement are nodes; anywhere else (after a modifier, a range or `:windo`)
+  // they are skipped like blanks.
+  if (valid[NAME_BASE] && lexer->lookahead == ':') {
+    if (valid[COLON]) {
+      advance(lexer);
+      lexer->result_symbol = COLON;
+      return true;
+    }
     while (lexer->lookahead == ':' || is_blank(lexer->lookahead)) {
-      colon = colon || lexer->lookahead == ':';
       lexer->advance(lexer, true);
     }
     // A colon with nothing after it is an empty range, which does nothing.
-    if (colon && valid[RANGE] && (at_eol(lexer) || lexer->lookahead == '|' || lexer->lookahead == '"')) {
+    if (valid[RANGE] && (at_eol(lexer) || lexer->lookahead == '|' || lexer->lookahead == '"')) {
       lexer->result_symbol = RANGE;
       return true;
     }
