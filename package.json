@@ -1,6 +1,6 @@
 {
   "name": "tree-sitter-vim",
-  "version": "0.8.1",
+  "version": "1.0.0",
   "description": "Tree-sitter grammar for Vimscript files",
   "type": "module",
   "repository": {
