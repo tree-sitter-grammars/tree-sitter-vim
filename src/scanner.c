@@ -484,7 +484,7 @@ static void consume_vim9_definition(TSLexer *lexer) {
       return;
     }
     advance(lexer);  // newline
-    while (is_blank(lexer->lookahead)) {
+    while (is_blank(lexer->lookahead) || lexer->lookahead == ':') {
       advance(lexer);
     }
     char word[8] = {0};

@@ -36,3 +36,20 @@ def Open()
   (command
     (command_name))
   (vim9_definition))
+
+================================================================================
+Colons before def and enddef
+================================================================================
+
+:def Outer()
+:  def Inner()
+:  enddef
+: :enddef
+:redraw
+
+--------------------------------------------------------------------------------
+
+(script_file
+  (vim9_definition)
+  (command
+    (command_name)))
