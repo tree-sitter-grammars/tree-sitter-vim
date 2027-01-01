@@ -11,6 +11,10 @@
             "type": "CHOICE",
             "members": [
               {
+                "type": "SYMBOL",
+                "name": "_leading_colon"
+              },
+              {
                 "type": "SEQ",
                 "members": [
                   {
@@ -158,6 +162,10 @@
       "type": "CHOICE",
       "members": [
         {
+          "type": "SYMBOL",
+          "name": "_leading_colon"
+        },
+        {
           "type": "SEQ",
           "members": [
             {
@@ -179,6 +187,15 @@
           "name": "_end"
         }
       ]
+    },
+    "_leading_colon": {
+      "type": "ALIAS",
+      "content": {
+        "type": "SYMBOL",
+        "name": "_colon"
+      },
+      "named": false,
+      "value": ":"
     },
     "_commands": {
       "type": "PREC_RIGHT",
@@ -9278,6 +9295,10 @@
     },
     {
       "type": "SYMBOL",
+      "name": "_colon"
+    },
+    {
+      "type": "SYMBOL",
       "name": "_range"
     },
     {
@@ -9607,6 +9628,7 @@
     "_identifier",
     "_end",
     "_block_item",
+    "_leading_colon",
     "_expressions",
     "_syntax_pattern",
     "_syntax_groups",

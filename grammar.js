@@ -30,6 +30,7 @@ export default grammar({
   externals: ($) => [
     $.comment,
     $.shebang,
+    $._colon,
     $._range,
     $.bang,
     // Command names, one token per argument class
@@ -127,6 +128,7 @@ export default grammar({
     $._identifier,
     $._end,
     $._block_item,
+    $._leading_colon,
     $._expressions,
     $._syntax_pattern,
     $._syntax_groups,
@@ -137,7 +139,7 @@ export default grammar({
   rules: {
     script_file: ($) =>
       seq(
-        repeat(choice(seq($._statement, $._end), $._end, seq($.shebang, $._end))),
+        repeat(choice($._leading_colon, seq($._statement, $._end), $._end, seq($.shebang, $._end))),
         // The last line needs no line break.
         optional(choice(seq($._statement, optional($.comment)), $.comment, $.shebang)),
       ),
@@ -159,7 +161,13 @@ export default grammar({
     // The statements of a block or of a clause. They start on a new line or
     // after a bar, so the command before them is always ended.
     _body: ($) => seq($._end, repeat($._block_item)),
-    _block_item: ($) => choice(seq(field("body", $._statement), $._end), $._end),
+    _block_item: ($) =>
+      choice($._leading_colon, seq(field("body", $._statement), $._end), $._end),
+
+    // Colons before a command are ignored. They are nodes of their own rather than
+    // part of the statement, which costs no parser states. The scanner skips the
+    // ones after a modifier, a range or a command like `:windo`.
+    _leading_colon: ($) => alias($._colon, ":"),
 
     // :h :bar
     // The commands that a command like `:windo` takes as its arguments.
